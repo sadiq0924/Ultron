@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#04030F"
+    android:orientation="vertical">
+
+    <com.ultron.assistant.UltronHudView
+        android:id="@+id/hud"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1.25"
+        android:clickable="true"
+        android:contentDescription="Ultron – tap karke boliye"
+        android:focusable="true" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:orientation="vertical"
+        android:paddingHorizontal="12dp"
+        android:paddingBottom="10dp">
+
+        <TextView
+            android:id="@+id/status"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginVertical="6dp"
+            android:fontFamily="monospace"
+            android:gravity="center"
+            android:text="Shuru ho raha hoon…"
+            android:textColor="#82DCFF"
+            android:textSize="13sp" />
+
+        <ScrollView
+            android:id="@+id/scroll"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:background="@drawable/hud_panel"
+            android:padding="12dp">
+
+            <TextView
+                android:id="@+id/log"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:lineSpacingExtra="3dp"
+                android:textColor="#E6E6F5"
+                android:textIsSelectable="true"
+                android:textSize="14sp" />
+        </ScrollView>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:orientation="horizontal">
+
+            <EditText
+                android:id="@+id/input"
+                android:layout_width="0dp"
+                android:layout_height="44dp"
+                android:layout_weight="1"
+                android:background="@drawable/hud_panel"
+                android:hint="Ya yahan type karo…"
+                android:imeOptions="actionSend"
+                android:inputType="text"
+                android:paddingHorizontal="12dp"
+                android:textColor="#FFFFFF"
+                android:textColorHint="#6A6890"
+                android:textSize="14sp" />
+
+            <Button
+                android:id="@+id/send"
+                style="@style/HudButton"
+                android:layout_width="wrap_content"
+                android:layout_height="44dp"
+                android:layout_marginStart="8dp"
+                android:text="➤" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:orientation="horizontal">
+
+            <Button android:id="@+id/handsfree" style="@style/HudButton"
+                android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1.2"
+                android:text="Hands-free: OFF" />
+            <Button android:id="@+id/profile" style="@style/HudButton"
+                android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1"
+                android:layout_marginStart="6dp" android:text="Profile" />
+            <Button android:id="@+id/access" style="@style/HudButton"
+                android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1.1"
+                android:layout_marginStart="6dp" android:text="Permissions" />
+            <Button android:id="@+id/settings" style="@style/HudButton"
+                android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1"
+                android:layout_marginStart="6dp" android:text="Settings" />
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

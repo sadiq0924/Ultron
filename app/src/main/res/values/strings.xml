@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Ultron</string>
+    <string name="accessibility_desc">Ultron ko reels scroll karne, WhatsApp message ka Send button dabane, back/home jaane aur text type karne ke liye ye permission chahiye. Ultron sirf aapke voice command par hi kuch karta hai.</string>
+</resources>

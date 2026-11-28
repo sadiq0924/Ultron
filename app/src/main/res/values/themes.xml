@@ -1,0 +1,22 @@
+<resources>
+    <style name="Theme.Ultron" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorPrimary">#B44DFF</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorSecondary">#4FD8FF</item>
+        <item name="android:windowBackground">#04030F</item>
+        <item name="android:statusBarColor">#04030F</item>
+        <item name="android:navigationBarColor">#04030F</item>
+    </style>
+
+    <style name="HudButton" parent="Widget.AppCompat.Button.Borderless">
+        <item name="android:background">@drawable/hud_button</item>
+        <item name="android:textColor">#D9C8FF</item>
+        <item name="android:textSize">11sp</item>
+        <item name="android:fontFamily">monospace</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:minWidth">0dp</item>
+        <item name="android:minHeight">0dp</item>
+        <item name="android:paddingStart">4dp</item>
+        <item name="android:paddingEnd">4dp</item>
+    </style>
+</resources>
