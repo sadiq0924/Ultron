@@ -87,7 +87,11 @@ Ultron har jawab mein emotion chunta hai (happy, excited, caring, sad, serious, 
 - **Sunna**: Offline (bina beep, hamesha on) ya Google (zyada accurate, internet).
 - **Message confirm** aur **call/message announce** on/off.
 
-## Backend lagana (ek baar, ~10 minute, free)
+## Backend
+Abhi chal raha hai: **https://ultron.gdesi3140.workers.dev** (Cloudflare worker `ultron`). Isme `GROQ_API_KEY`,
+`ELEVENLABS_API_KEY`, `APP_TOKEN` secret hain aur `ELEVENLABS_VOICE_ID`. Address `config/ultron.json` mein hai.
+
+### Naya backend lagana ho to (~10 minute, free)
 Saari keys yahan jaati hain, app mein nahi.
 1. https://dash.cloudflare.com pe free account banao.
 2. **Workers & Pages → Create → Create Worker** → naam `ultron-backend` → **Deploy**.
