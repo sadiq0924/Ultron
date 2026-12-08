@@ -228,7 +228,7 @@ class UltronHudView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet?
         corner(m, m, 1f, 1f); corner(w - m, m, -1f, 1f); corner(m, h - m, 1f, -1f); corner(w - m, h - m, -1f, -1f)
 
         // top-left: identity
-        c.drawText("ULTRON_CORE v2.0", m + 6 * dp, m + 16 * dp, textBig)
+        c.drawText("ULTRON_CORE v${BuildConfig.VERSION_NAME}", m + 6 * dp, m + 16 * dp, textBig)
         c.drawText("MODE: ${mode.name}", m + 6 * dp, m + 30 * dp, text)
         c.drawText("MOOD: $mood", m + 6 * dp, m + 42 * dp, text)
 

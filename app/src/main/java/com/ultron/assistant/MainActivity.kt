@@ -108,11 +108,11 @@ class MainActivity : AppCompatActivity(), UltronCore.Ui {
     }
 
     private fun refreshButtons() {
-        handsfree.text = if (UltronService.running) "Hands-free: ON" else "Hands-free: OFF"
+        handsfree.text = if (UltronService.running) "Hands-free ON" else "Hands-free OFF"
         val who = UltronCore.prefs.userName.split(" ").firstOrNull().orEmpty()
         findViewById<Button>(R.id.mind).text = if (who.isNotBlank()) "Mind: ${who.take(8)}" else "Mind"
         val allOk = UltronAccessibilityService.isOn && UltronNotificationListener.connected
-        findViewById<Button>(R.id.access).text = if (allOk) "Permissions ✓" else "Permissions !"
+        findViewById<Button>(R.id.access).text = if (allOk) "Permission ✓" else "Permission !"
     }
 
     private fun sendTyped(input: EditText) {

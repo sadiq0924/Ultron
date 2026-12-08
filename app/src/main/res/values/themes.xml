@@ -12,6 +12,10 @@
         <item name="android:background">@drawable/hud_button</item>
         <item name="android:textColor">#D9C8FF</item>
         <item name="android:textSize">11sp</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:autoSizeTextType">uniform</item>
+        <item name="android:autoSizeMinTextSize">8sp</item>
+        <item name="android:autoSizeMaxTextSize">11sp</item>
         <item name="android:fontFamily">monospace</item>
         <item name="android:textAllCaps">false</item>
         <item name="android:minWidth">0dp</item>

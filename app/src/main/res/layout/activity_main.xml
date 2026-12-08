@@ -88,7 +88,7 @@
 
             <Button android:id="@+id/handsfree" style="@style/HudButton"
                 android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1.3"
-                android:text="Hands-free: OFF" />
+                android:text="Hands-free OFF" />
             <Button android:id="@+id/profile" style="@style/HudButton"
                 android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1"
                 android:layout_marginStart="6dp" android:text="Profile" />
