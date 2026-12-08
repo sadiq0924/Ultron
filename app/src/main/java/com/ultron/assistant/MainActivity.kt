@@ -96,6 +96,7 @@ class MainActivity : AppCompatActivity(), UltronCore.Ui {
         super.onResume()
         UltronCore.ui = this
         UltronCore.refreshCaches()
+        Backend.refreshAsync()
         UltronCore.onActivityVisible(true)
         refreshButtons()
     }
@@ -365,18 +366,13 @@ class MainActivity : AppCompatActivity(), UltronCore.Ui {
         fun SeekBar.value(min: Float, max: Float) = min + (max - min) * progress / 100f
 
         // Voice
-        val pickVoice = Button(this).apply { text = "🎙 Awaaz chuno (male / female)"; setOnClickListener { showVoicePicker() } }
+        val pickVoice = Button(this).apply { text = if (Backend.voiceUsable()) "🎙 Backup awaaz chuno (server band ho tab)" else "🎙 Awaaz chuno (male / female)"; setOnClickListener { showVoicePicker() } }
         val pitch = slider(0.5f, 1.2f, p.voicePitch)
         val rate = slider(0.7f, 1.3f, p.voiceRate)
-        val cloned = CheckBox(this).apply {
-            text = "Meri apni (cloned) awaaz use karo"; isChecked = p.useClonedVoice
-            isEnabled = Secrets.hasClonedVoice
-            if (!Secrets.hasClonedVoice) text = "Cloned awaaz (abhi build mein nahi hai)"
-        }
         val test = Button(this).apply {
             text = "▶ Test awaaz"
             setOnClickListener {
-                p.voicePitch = pitch.value(0.5f, 1.2f); p.voiceRate = rate.value(0.7f, 1.3f); p.useClonedVoice = cloned.isChecked
+                p.voicePitch = pitch.value(0.5f, 1.2f); p.voiceRate = rate.value(0.7f, 1.3f)
                 UltronCore.speaker.speak("Main Ultron hoon. Hukum kijiye, aaj kya karna hai?", Emotion.CALM) {}
             }
         }
@@ -402,7 +398,7 @@ class MainActivity : AppCompatActivity(), UltronCore.Ui {
         box.addView(label("AWAAZ")); box.addView(pickVoice)
         box.addView(label("Bhaari ⟵ Pitch ⟶ Patli")); box.addView(pitch)
         box.addView(label("Dheere ⟵ Speed ⟶ Tez")); box.addView(rate)
-        box.addView(cloned); box.addView(test)
+        box.addView(test)
         box.addView(label("SUNNA")); box.addView(engine)
         box.addView(label("Google ki bhasha (en-IN = Hinglish, hi-IN = Hindi)")); box.addView(glang)
         box.addView(label("Wake word: \"Ultron\" — har command mein Ultron bolna zaroori hai. Bina Ultron bole wo jawab nahi dega."))
@@ -415,7 +411,6 @@ class MainActivity : AppCompatActivity(), UltronCore.Ui {
             .setPositiveButton("Save") { _, _ ->
                 p.voicePitch = pitch.value(0.5f, 1.2f)
                 p.voiceRate = rate.value(0.7f, 1.3f)
-                p.useClonedVoice = cloned.isChecked
                 p.sttEngine = if (engine.checkedRadioButtonId == rGoogle.id) "google" else "vosk"
                 p.speechLang = glang.text.toString()
                 p.countryCode = cc.text.toString()

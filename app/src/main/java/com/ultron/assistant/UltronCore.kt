@@ -77,11 +77,12 @@ object UltronCore {
         prefs = Prefs(app)
         speaker = Speaker(app, prefs)
         actions = PhoneActions(app, prefs)
+        Backend.init(app)
         mind = Mind(java.io.File(app.filesDir, "minds"))
         mind.ensure(prefs.currentUser, prefs.userName)
         brain = UltronBrain({
             val id = prefs.currentUser
-            BrainConfig(Secrets.groqKey, Secrets.groqModel, prefs.userName, null,
+            BrainConfig(Backend.url, Backend.appToken, prefs.userName,
                 prefs.callName, prefs.aboutMe, prefs.talkStyle, prefs.replyLanguage,
                 id, mind.facts(id))
         }, mind) { name, input -> runTool(name, input) }
@@ -295,6 +296,7 @@ object UltronCore {
         setMode(UltronHudView.Mode.THINKING)
         ui?.onEmotion(Emotion.CALM)
         io.execute {
+            if (Backend.url.isBlank()) Backend.refresh() // first run / server address just published
             val reply = try { brain.ask(text) } catch (t: Throwable) { "[sad] Kuch gadbad ho gayi: ${t.message?.take(60)}" }
             main.post {
                 busy = false

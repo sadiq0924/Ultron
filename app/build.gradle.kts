@@ -20,13 +20,13 @@ android {
         applicationId = "com.ultron.assistant"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "3.0"
+        versionCode = 4
+        versionName = "4.0"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
-        buildConfigField("String", "GROQ_API_KEY", "\"${secret("GROQ_API_KEY")}\"")
-        buildConfigField("String", "GROQ_MODEL", "\"${secret("GROQ_MODEL").ifEmpty { "openai/gpt-oss-120b" }}\"")
-        buildConfigField("String", "ELEVENLABS_API_KEY", "\"${secret("ELEVENLABS_API_KEY")}\"")
-        buildConfigField("String", "ELEVENLABS_VOICE_ID", "\"${secret("ELEVENLABS_VOICE_ID").ifEmpty { "AA997oQKgoifSmUaeVCr" }}\"")
+        // No API keys in the app: everything runs on the backend (see backend/).
+        buildConfigField("String", "ULTRON_BACKEND_URL", "\"${secret("ULTRON_BACKEND_URL")}\"")
+        buildConfigField("String", "ULTRON_APP_TOKEN", "\"${secret("ULTRON_APP_TOKEN")}\"")
+        buildConfigField("String", "ULTRON_CONFIG_URL", "\"${secret("ULTRON_CONFIG_URL").ifEmpty { "https://raw.githubusercontent.com/sadiq0924/Ultron/main/config/ultron.json" }}\"")
     }
     buildFeatures { buildConfig = true }
 

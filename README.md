@@ -3,6 +3,13 @@
 Poori tarah voice se chalne wala assistant. Hindi / Hinglish / English samajhta hai, emotion ke saath bolta hai,
 aur phone par kaam karta hai.
 
+## v4 mein naya — sab kuch backend pe
+- App mein ab **koi API key, voice ID ya cloned-voice setting nahi** hai. Groq (dimaag) aur ElevenLabs (awaaz) ki keys
+  sirf **Ultron backend** (Cloudflare Worker, free) mein rehti hain — APK kholne par bhi key nahi milegi.
+- Kaunsa AI model, rate limit pe doosra model, kaunsi awaaz — sab backend decide karta hai. Badalne ke liye naya APK nahi chahiye.
+- Backend ka address app GitHub repo ki `config/ultron.json` file se padhta hai.
+- Backend band ho to: phone wale commands (call, apps, torch, reels…) chalte rehte hain, aur awaaz phone ki male awaaz pe aa jaati hai.
+
 ## v3 mein naya
 - **Groq AI brain**: Claude ki jagah ab Groq (`openai/gpt-oss-120b`) sochta hai — tez jawab (aam taur pe 1–3 second), online search bhi Groq ke andar hi.
   Rate limit aaye to apne aap `gpt-oss-20b` / `qwen` model pe chala jaata hai.
@@ -16,7 +23,6 @@ aur phone par kaam karta hai.
 - **Sirf "Ultron" bolne par jawab**: bina "Ultron" bole Ultron kuch nahi karta — na jawab ke baad khula rehta hai, na TV/baat-cheet pe react karta hai.
   "Ultron" sentence mein kahin bhi bol sakte ho: "Ultron, Instagram kholo" ya "Instagram kholo Ultron". Sirf "Ultron" bolo to "Haan, boliye?" pooch ke agla sentence sunta hai.
   Ultron ne khud sawaal poocha ho ("Kya message bhejna hai?", "Bhej doon?") to 25 second tak jawab bina "Ultron" ke de sakte ho. HUD tap karke bhi bina naam ke bol sakte ho.
-- **Awaaz**: ElevenLabs voice ID `AA997oQKgoifSmUaeVCr` build mein default hai (ElevenLabs API key bhi chahiye).
 
 ## v2 mein naya
 - **Naya HUD interface**: purple DNA helix + gol circles. Ultron bolta hai to core hilta/chamakta hai, sunta hai to aapki awaaz pe react karta hai, sochta hai to rings tez ghoomti hain, chup ho to dheere-dheere saans leta rehta hai.
@@ -66,31 +72,48 @@ Ultron har jawab mein emotion chunta hai (happy, excited, caring, sad, serious, 
 ## Settings
 - **Awaaz chuno**: phone mein jitni Hindi/Indian awaaz hain unki list — tap karke suno, mard wali chuno.
 - **Pitch** slider: left = bhaari awaaz. **Speed** slider.
-- **Meri cloned awaaz**: jab ElevenLabs keys build mein hon.
+- **Ultron ki apni awaaz**: backend mein ElevenLabs key ho to apne aap. Warna phone ki awaaz (neeche chuno).
 - **Sunna**: Offline (bina beep, hamesha on) ya Google (zyada accurate, internet).
 - **Message confirm** aur **call/message announce** on/off.
 
-## Keys (build ke andar)
-Project ke root mein `secrets.properties` (git mein nahi jaata):
-```
-GROQ_API_KEY=gsk_...
-ELEVENLABS_API_KEY=...
-ELEVENLABS_VOICE_ID=AA997oQKgoifSmUaeVCr
-```
-Phir build:
+## Backend lagana (ek baar, ~10 minute, free)
+Saari keys yahan jaati hain, app mein nahi.
+1. https://dash.cloudflare.com pe free account banao.
+2. **Workers & Pages → Create → Create Worker** → naam `ultron-backend` → **Deploy**.
+3. **Edit code** → sab mita ke [`backend/worker.js`](backend/worker.js) ka poora code paste karo → **Deploy**.
+4. Worker ki **Settings → Variables and Secrets → Add** (type: **Secret**):
+   | Naam | Value |
+   |---|---|
+   | `GROQ_API_KEY` | Groq key (`gsk_...`) — zaroori |
+   | `APP_TOKEN` | App ka token (APK ke saath diya gaya) — zaroori |
+   | `ELEVENLABS_API_KEY` | ElevenLabs key — Ultron ki apni awaaz ke liye |
+   | `ELEVENLABS_VOICE_ID` | (optional) doosri awaaz; default `AA997oQKgoifSmUaeVCr` |
+5. Browser mein `https://ultron-backend.<aapka-naam>.workers.dev/health` kholo → `{"ok":true,"brain":true,...}` dikhna chahiye.
+6. GitHub pe `config/ultron.json` edit karo:
+   ```json
+   { "backend": "https://ultron-backend.<aapka-naam>.workers.dev" }
+   ```
+   Commit karo. App 5–10 minute mein (ya band karke kholne par) naya address utha lega.
+
+CLI se bhi kar sakte ho: `cd backend && npx wrangler deploy` aur `npx wrangler secret put GROQ_API_KEY` (aur baaki).
+
+Groq free plan: har model 8,000 tokens/minute. Aam baat ~2,000 tokens, online search ~7,500.
+Limit aaye to backend apne aap doosra model (`gpt-oss-20b`, `qwen`) use karta hai.
+
+## APK build
+`secrets.properties` (git mein nahi jaata) mein sirf `ULTRON_APP_TOKEN=...` (backend ke `APP_TOKEN` jaisa). Phir:
 ```bash
 ./gradlew assembleRelease
 ```
-Groq free plan mein har model ki limit 8,000 tokens/minute hai. Aam baat-cheet ~2,000 tokens leti hai, online search ~7,500.
-Zyada use ho to console.groq.com pe Dev tier le lo.
-
 Code: `app/src/main/java/com/ultron/assistant/`
 - `UltronCore.kt` – sunna → samajhna → karna → bolna (fast offline commands + message flow)
-- `UltronBrain.kt` – Groq API (phone tools + browser search), har user ki purani baatein
+- `UltronBrain.kt` – backend se baat (phone tools + browser search), har user ki purani baatein
+- `Backend.kt` – backend ka address (GitHub config se) aur awaaz
+- `backend/worker.js` – server: Groq + ElevenLabs keys, model fallback
 - `Mind.kt` – har user ka alag Mind (yaadein + pichli baat-cheet), `filesDir/minds/<user>.json`
 - `PhoneActions.kt` – call, SMS/WhatsApp, apps, alarm, torch, volume, brightness, wifi/bluetooth, camera…
 - `UltronAccessibilityService.kt` – swipe, like, back/home, typing, WhatsApp Send
 - `Stt.kt` – offline Vosk (lagataar, bina beep) + Google recognizer
-- `Speaker.kt` – male/bhaari Android awaaz + ElevenLabs cloned awaaz, emotion ke saath
+- `Speaker.kt` – backend wali awaaz, warna male/bhaari Android awaaz, emotion ke saath
 - `UltronHudView.kt` – animated HUD (DNA helix, rings)
 - `UltronNotificationListener.kt` – call/message announce, notifications padhna

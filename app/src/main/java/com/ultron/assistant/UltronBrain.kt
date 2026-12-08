@@ -21,14 +21,15 @@ fun interface ToolExecutor {
  * [memories] are the facts Ultron remembers about that user.
  */
 data class BrainConfig(
-    val apiKey: String, val model: String, val userName: String = "", val baseUrl: String? = null,
+    val baseUrl: String, val appToken: String = "", val userName: String = "",
     val callName: String = "", val aboutMe: String = "", val talkStyle: String = "", val replyLanguage: String = "hinglish",
     val userId: String = Mind.DEFAULT_ID, val memories: List<String> = emptyList()
 )
 
 /**
- * Ultron's thinking part: Groq (OpenAI-compatible chat completions) + phone tools + built-in browser search.
- * Phone tools run on-device, so this is a small client-side tool loop. Call [ask] from a background thread.
+ * Ultron's thinking part. The app sends the conversation and its phone tools to Ultron's backend, which holds the
+ * Groq key, picks the model and handles rate limits (see backend/worker.js). Phone tools run on-device, so this is
+ * a small client-side tool loop. Call [ask] from a background thread.
  */
 class UltronBrain(
     private val config: () -> BrainConfig,
@@ -48,7 +49,7 @@ class UltronBrain(
         historyUser = prefs.userId
     }
 
-    private class ApiError(val code: Int, val body: String, val retryAfterSec: Int = 0) : IOException("HTTP $code")
+    private class ApiError(val code: Int, val body: String) : IOException("HTTP $code")
 
     /** Prompt tokens of the last request (for diagnostics). */
     @Volatile var lastPromptTokens = 0
@@ -154,77 +155,38 @@ ${memoryBlock()}
         )
     }
 
-    private fun toolsFor(model: String): JSONArray = JSONArray().apply {
-        // Groq's built-in web search runs server-side on the gpt-oss models.
-        if (model.startsWith("openai/gpt-oss")) put(JSONObject().put("type", "browser_search"))
+    private fun tools(): JSONArray = JSONArray().apply {
+        put(JSONObject().put("type", "browser_search")) // Groq's web search; the backend drops it for models without it
         phoneTools.forEach { put(it) }
     }
 
-    private fun post(model: String): JSONObject {
+    private fun post(): JSONObject {
         val body = JSONObject()
-            .put("model", model)
             .put("messages", JSONArray().apply {
                 put(JSONObject().put("role", "system").put("content", systemPrompt()))
                 history.forEach { put(it) }
             })
-            .put("tools", toolsFor(model))
-            .put("tool_choice", "auto")
-            .put("temperature", 0.7)
-            .put("max_completion_tokens", 700)
-        if (model.startsWith("openai/gpt-oss")) body.put("reasoning_effort", "low")
-        else body.put("reasoning_format", "hidden")
-        val base = (prefs.baseUrl ?: "https://api.groq.com/openai/v1").trimEnd('/')
-        val con = (URL("$base/chat/completions").openConnection() as HttpURLConnection).apply {
+            .put("tools", tools())
+        val con = (URL(prefs.baseUrl.trimEnd('/') + "/chat").openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = 15000; readTimeout = 60000
             doOutput = true
-            setRequestProperty("Authorization", "Bearer ${prefs.apiKey}")
             setRequestProperty("Content-Type", "application/json")
+            if (prefs.appToken.isNotBlank()) setRequestProperty("X-App-Token", prefs.appToken)
         }
         try {
             con.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
             val code = con.responseCode
             val text = (if (code in 200..299) con.inputStream else con.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
-            if (code !in 200..299) {
-                val wait = con.getHeaderField("retry-after")?.toDoubleOrNull()?.let { Math.ceil(it).toInt() } ?: 0
-                throw ApiError(code, text, wait)
-            }
+            if (code !in 200..299) throw ApiError(code, text)
             return JSONObject(text).also { lastPromptTokens = it.optJSONObject("usage")?.optInt("prompt_tokens") ?: 0 }
         } finally {
             con.disconnect()
         }
     }
 
-    /**
-     * One completion. Each Groq model has its own per-minute token budget, so on a rate limit we move straight to
-     * the next model instead of waiting. Broken tool-call JSON from a model is simply asked again.
-     */
-    private fun complete(): JSONObject {
-        val models = listOf(prefs.model, "openai/gpt-oss-20b", "qwen/qwen3.8-27b").distinct()
-        var last: ApiError? = null
-        var shortestWait = Int.MAX_VALUE
-        for (round in 0 until 2) {
-            for (model in models) {
-                for (attempt in 0 until 2) {
-                    try {
-                        return post(model)
-                    } catch (e: ApiError) {
-                        last = e
-                        if (e.code == 401 || e.code == 403) throw e
-                        if (e.code == 400 && e.body.contains("tool_use_failed")) continue // ask the same model again
-                        if (e.code == 429) shortestWait = minOf(shortestWait, e.retryAfterSec.coerceAtLeast(1))
-                        else if (e.code >= 500) Thread.sleep(400)
-                        else if (e.code == 400 && !e.body.contains("model")) throw e
-                        break // next model
-                    }
-                }
-            }
-            // Every model is rate limited: wait once for the soonest budget refill (only if it is short).
-            if (last?.code != 429 || shortestWait > 12) break
-            Thread.sleep(shortestWait * 1000L)
-        }
-        throw last ?: IOException("no response")
-    }
+    /** One completion; a dropped connection is tried once more. */
+    private fun complete(): JSONObject = try { post() } catch (e: ApiError) { throw e } catch (e: IOException) { post() }
 
     /** Old tool outputs (e.g. a whole screen of text) are not needed again: keep them short to save tokens. */
     private fun compactHistory() {
@@ -261,8 +223,8 @@ ${memoryBlock()}
     /** Returns the reply to speak, including the leading emotion tag. Blocking. */
     fun ask(userText: String): String = synchronized(history) {
         prefs = config()
-        if (prefs.apiKey.isBlank()) {
-            return "[sad] Is build mein Groq ki API key nahi daali gayi hai, isliye abhi main sirf phone wale commands kar sakta hoon."
+        if (prefs.baseUrl.isBlank()) {
+            return "[sad] Ultron ka server abhi set nahi hua hai, isliye abhi main sirf phone wale commands kar sakta hoon."
         }
         val owner = prefs.userId
         if (historyUser != owner) {
@@ -319,8 +281,8 @@ ${memoryBlock()}
         } catch (e: ApiError) {
             rollback()
             return when {
-                e.code == 401 || e.code == 403 -> "[sad] Groq API key galat ya band lag rahi hai. Nayi key ke saath app dobara build karna padega."
-                e.code == 429 -> "[sad] Groq ki free limit is minute ke liye poori ho gayi. Ek minute baad phir poochiye."
+                e.code == 429 -> "[sad] Mera dimaag is minute ke liye thak gaya, ek minute baad phir poochiye."
+                e.code == 401 || e.code == 503 || e.body.contains("brain_key") -> "[sad] Ultron ke server ka setup adhoora hai, abhi main sirf phone wale commands kar sakta hoon."
                 else -> "[sad] Server se problem aa gayi (${e.code}). Ek baar phir try kijiye."
             }
         } catch (e: IOException) {

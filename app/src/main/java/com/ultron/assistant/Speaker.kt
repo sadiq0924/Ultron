@@ -11,8 +11,6 @@ import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice
 import org.json.JSONObject
 import java.io.File
-import java.net.HttpURLConnection
-import java.net.URL
 import java.util.Locale
 
 enum class Emotion(val pitch: Float, val rate: Float, val emoji: String, val stability: Double, val style: Double) {
@@ -40,7 +38,7 @@ enum class Emotion(val pitch: Float, val rate: Float, val emoji: String, val sta
 }
 
 /**
- * Ultron's voice. Uses the user's cloned voice (ElevenLabs) when keys are built in,
+ * Ultron's voice. Uses Ultron's own voice from the backend (ElevenLabs runs there) when it is set up,
  * otherwise a male Android voice with a lowered (heavier) pitch. Main thread only.
  */
 class Speaker(private val ctx: Context, private val prefs: Prefs) : TextToSpeech.OnInitListener {
@@ -115,9 +113,9 @@ class Speaker(private val ctx: Context, private val prefs: Prefs) : TextToSpeech
         if (text.isBlank()) { main.post(onDone); return }
         speaking = true
         val gen = ++generation
-        if (Secrets.hasClonedVoice && prefs.useClonedVoice) {
+        if (Backend.voiceUsable()) {
             Thread {
-                val file = try { elevenLabs(text, emotion) } catch (e: Exception) { null }
+                val file = try { backendVoice(text, emotion) } catch (e: Exception) { Backend.voiceFailed(); null }
                 main.post {
                     if (gen != generation) return@post
                     if (file != null) playFile(file, gen, onDone) else speakAndroid(text, emotion, onDone)
@@ -137,35 +135,16 @@ class Speaker(private val ctx: Context, private val prefs: Prefs) : TextToSpeech
         tts.speak(text, TextToSpeech.QUEUE_FLUSH, Bundle(), id)
     }
 
-    /** ElevenLabs text-to-speech with the user's cloned voice. Emotion changes the delivery. */
-    private fun elevenLabs(text: String, emotion: Emotion): File {
-        val url = URL("https://api.elevenlabs.io/v1/text-to-speech/${Secrets.elevenVoiceId}?output_format=mp3_44100_128")
-        val con = (url.openConnection() as HttpURLConnection).apply {
-            requestMethod = "POST"
-            connectTimeout = 8000; readTimeout = 20000
-            doOutput = true
-            setRequestProperty("xi-api-key", Secrets.elevenKey)
-            setRequestProperty("Content-Type", "application/json")
-            setRequestProperty("Accept", "audio/mpeg")
-        }
-        val body = JSONObject()
-            .put("text", text)
-            .put("model_id", "eleven_flash_v2_5")
-            .put("voice_settings", JSONObject()
-                .put("stability", emotion.stability)
-                .put("similarity_boost", 0.85)
-                .put("style", emotion.style)
-                .put("use_speaker_boost", true))
-        con.outputStream.use { it.write(body.toString().toByteArray()) }
-        if (con.responseCode != 200) {
-            val err = con.errorStream?.bufferedReader()?.readText()?.take(200)
-            con.disconnect()
-            throw RuntimeException("ElevenLabs ${con.responseCode}: $err")
-        }
-        val out = File(ctx.cacheDir, "say.mp3")
-        con.inputStream.use { i -> out.outputStream().use { o -> i.copyTo(o) } }
-        con.disconnect()
-        return out
+    /** Ultron's voice from the backend. Emotion changes the delivery. */
+    private fun backendVoice(text: String, emotion: Emotion): File {
+        val body = JSONObject().put("text", text).put("stability", emotion.stability).put("style", emotion.style)
+        val con = Backend.post("/tts", body.toString(), readTimeoutMs = 20_000)
+        try {
+            if (con.responseCode != 200) throw RuntimeException("voice ${con.responseCode}")
+            val out = File(ctx.cacheDir, "say.mp3")
+            con.inputStream.use { i -> out.outputStream().use { o -> i.copyTo(o) } }
+            return out
+        } finally { con.disconnect() }
     }
 
     private fun playFile(f: File, gen: Int, onDone: () -> Unit) {

@@ -1,0 +1,10 @@
+name = "ultron-backend"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+
+# Keys are NOT written here. Add them as secrets:
+#   npx wrangler secret put GROQ_API_KEY
+#   npx wrangler secret put ELEVENLABS_API_KEY
+#   npx wrangler secret put APP_TOKEN
+[vars]
+ELEVENLABS_VOICE_ID = "AA997oQKgoifSmUaeVCr"

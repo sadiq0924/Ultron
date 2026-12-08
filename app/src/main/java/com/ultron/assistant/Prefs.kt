@@ -2,15 +2,6 @@ package com.ultron.assistant
 
 import android.content.Context
 
-/** Keys baked in at build time (secrets.properties). Nothing to type in the app. */
-object Secrets {
-    val groqKey: String get() = BuildConfig.GROQ_API_KEY
-    val groqModel: String get() = BuildConfig.GROQ_MODEL.ifBlank { "openai/gpt-oss-120b" }
-    val elevenKey: String get() = BuildConfig.ELEVENLABS_API_KEY
-    val elevenVoiceId: String get() = BuildConfig.ELEVENLABS_VOICE_ID
-    val hasClonedVoice get() = elevenKey.isNotBlank() && elevenVoiceId.isNotBlank()
-}
-
 /** User-facing settings stored in private SharedPreferences. */
 class Prefs(ctx: Context) {
     private val sp = ctx.getSharedPreferences("ultron", Context.MODE_PRIVATE)
@@ -52,11 +43,6 @@ class Prefs(ctx: Context) {
     var voiceRate: Float
         get() = sp.getFloat("voice_rate", 0.95f)
         set(v) = sp.edit().putFloat("voice_rate", v).apply()
-
-    /** Use the ElevenLabs cloned voice when keys are built in. */
-    var useClonedVoice: Boolean
-        get() = sp.getBoolean("cloned_voice", true)
-        set(v) = sp.edit().putBoolean("cloned_voice", v).apply()
 
     /** Ultron only reacts to speech that contains its name (no custom wake word, no switching it off). */
     val wakeWord: String get() = "ultron"

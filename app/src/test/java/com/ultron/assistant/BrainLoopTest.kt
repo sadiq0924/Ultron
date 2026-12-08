@@ -8,12 +8,13 @@ import java.net.ServerSocket
 import kotlin.concurrent.thread
 import java.util.Collections
 
-/** Runs UltronBrain's tool loop against a fake Groq chat-completions API to check request shape and tool round-trip. */
+/** Runs UltronBrain's tool loop against a fake Ultron backend (/chat) to check request shape and tool round-trip. */
 class BrainLoopTest {
 
     @Test
     fun toolLoopRoundTrip() {
         val bodies = Collections.synchronizedList(ArrayList<String>())
+        val heads = Collections.synchronizedList(ArrayList<String>())
         val server = ServerSocket(0)
         fun replyFor(n: Int) = if (n == 1) """
                 {"id":"c1","object":"chat.completion","model":"openai/gpt-oss-120b",
@@ -41,7 +42,7 @@ class BrainLoopTest {
                             val len = Regex("(?i)content-length: *(\\d+)").find(headers)?.groupValues?.get(1)?.toInt() ?: 0
                             val buf = ByteArray(len); var r = 0
                             while (r < len) { val k = inp.read(buf, r, len - r); if (k < 0) break; r += k }
-                            bodies.add(String(buf, Charsets.UTF_8))
+                            bodies.add(String(buf, Charsets.UTF_8)); heads.add(headers.toString())
                             val bytes = replyFor(bodies.size).toByteArray()
                             out.write("HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: ${bytes.size}\r\n\r\n".toByteArray())
                             out.write(bytes); out.flush()
@@ -59,7 +60,7 @@ class BrainLoopTest {
                 override fun clearTurns(userId: String) {}
             }
             val brain = UltronBrain({
-                BrainConfig("test-key", "openai/gpt-oss-120b", "Ravi", "http://127.0.0.1:${server.localPort}",
+                BrainConfig("http://127.0.0.1:${server.localPort}", appToken = "tok", userName = "Ravi",
                     userId = "ravi", memories = listOf("Ravi ko cricket pasand hai"))
             }, store) { name, input -> calls.add(name to input); ToolOutcome("OK: opened Instagram") }
 
@@ -71,8 +72,9 @@ class BrainLoopTest {
             assertEquals(listOf("open_app" to mapOf("name" to "Instagram")), calls)
             assertEquals(2, bodies.size)
             val first = JSONObject(bodies[0])
-            assertEquals("openai/gpt-oss-120b", first.getString("model"))
-            assertEquals("low", first.getString("reasoning_effort"))
+            assertTrue("posts to backend /chat", heads[0].startsWith("POST /chat "))
+            assertTrue("app token sent", heads[0].contains("X-App-Token: tok", ignoreCase = true))
+            assertTrue("no model or key chosen by the app", !first.has("model") && !heads[0].contains("Authorization", ignoreCase = true))
             val tools = first.getJSONArray("tools")
             assertEquals("browser_search", tools.getJSONObject(0).getString("type"))
             assertTrue((0 until tools.length()).any { tools.getJSONObject(it).optJSONObject("function")?.optString("name") == "remember" })
