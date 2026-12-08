@@ -36,6 +36,12 @@ class UltronAccessibilityService : AccessibilityService() {
 
     override fun onServiceConnected() {
         instance = this
+        // Android starts this service by itself after a reboot: use it to bring Ultron's listening back.
+        val p = Prefs(this)
+        val mic = checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (p.alwaysOn && mic && !UltronService.running) {
+            if (!UltronService.start(this)) UltronService.notifyTapToStart(this)
+        }
     }
 
     override fun onDestroy() {

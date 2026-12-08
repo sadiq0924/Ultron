@@ -3,6 +3,17 @@
 Poori tarah voice se chalne wala assistant. Hindi / Hinglish / English samajhta hai, emotion ke saath bolta hai,
 aur phone par kaam karta hai.
 
+## v5 mein naya
+- **Sahi sunna (Whisper)**: phone khud pehchanta hai ki aap kab bol rahe ho (bina beep, mic hamesha on), aur sirf wahi
+  hissa server ko bhejta hai jahan Groq Whisper use text banata hai. "Ultron", Hinglish, English shabd aur app ke naam
+  sahi pakadta hai. Test: offline engine ne "Ultron" 4 mein se 0 baar pakda, Whisper ne 4/4 (0.3–0.7 second).
+  Server na ho ya busy ho to apne aap offline engine pe chala jaata hai.
+- **App band hone ke baad bhi sunta hai**: app kholte hi background listening chalu ho jaati hai (notification dikhta hai).
+  Recents se app hatane par bhi chalta rehta hai, phone restart hone ke baad Accessibility service ise phir chalu karti hai
+  (Android mana kare to "Ultron so raha hai — tap karo" notification aata hai). Band karna ho to notification mein **Stop**
+  ya **Hands-free** button.
+- Permissions mein naya: **Autostart / background allow** (Xiaomi, Oppo, Vivo, Realme… inke bina ye phone background app band kar dete hain).
+
 ## v4 mein naya — sab kuch backend pe
 - App mein ab **koi API key, voice ID ya cloned-voice setting nahi** hai. Groq (dimaag) aur ElevenLabs (awaaz) ki keys
   sirf **Ultron backend** (Cloudflare Worker, free) mein rehti hain — APK kholne par bhi key nahi milegi.

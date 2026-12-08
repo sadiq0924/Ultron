@@ -20,10 +20,13 @@ class Prefs(ctx: Context) {
         sp.getString(uk(k), null) ?: if (currentUser == Mind.DEFAULT_ID) str(k, "") else ""
     private fun uput(k: String, v: String) = sp.edit().putString(uk(k), v).apply()
 
-    /** "vosk" = offline, always-on, no beep. "google" = online recognizer (more accurate, may beep). */
+    /**
+     * "cloud" = accurate Whisper on Ultron's server (always-on, no beep; offline model is the backup),
+     * "vosk" = offline only, "google" = Google recognizer (may beep).
+     */
     var sttEngine: String
-        get() = str("stt_engine", "vosk")
-        set(v) = put("stt_engine", v)
+        get() = str("stt_engine2", "cloud")
+        set(v) = put("stt_engine2", v)
 
     /** Google recognizer language: en-IN = Hinglish (Roman), hi-IN = Hindi. */
     var speechLang: String
@@ -93,6 +96,11 @@ class Prefs(ctx: Context) {
     var profileAsked: Boolean
         get() = sp.getBoolean("profile_asked", false)
         set(v) = sp.edit().putBoolean("profile_asked", v).apply()
+
+    /** Keep listening in the background, even after the app is closed (foreground service). */
+    var alwaysOn: Boolean
+        get() = sp.getBoolean("always_on", true)
+        set(v) = sp.edit().putBoolean("always_on", v).apply()
 
     var notes: String
         get() = str("notes", "")

@@ -61,7 +61,12 @@ class MainActivity : AppCompatActivity(), UltronCore.Ui {
         }
         handsfree.setOnClickListener {
             if (!hasMic()) { askPermissions(); return@setOnClickListener }
-            if (UltronService.running) UltronService.stop(this) else UltronService.start(this)
+            val p = UltronCore.prefs
+            p.alwaysOn = !UltronService.running
+            if (p.alwaysOn) {
+                UltronService.start(this)
+                Toast.makeText(this, "Ultron ab app band hone ke baad bhi sunega. Bas \"Ultron …\" bolo.", Toast.LENGTH_LONG).show()
+            } else UltronService.stop(this)
             handsfree.postDelayed({ refreshButtons() }, 400)
         }
         findViewById<Button>(R.id.access).setOnClickListener { showPermissions() }
@@ -98,7 +103,10 @@ class MainActivity : AppCompatActivity(), UltronCore.Ui {
         UltronCore.refreshCaches()
         Backend.refreshAsync()
         UltronCore.onActivityVisible(true)
+        // Always listening (also after the app is closed) unless the user switched it off.
+        if (UltronCore.prefs.alwaysOn && hasMic() && !UltronService.running) UltronService.start(this)
         refreshButtons()
+        hud.postDelayed({ refreshButtons() }, 600)
     }
 
     override fun onPause() {
@@ -139,6 +147,8 @@ class MainActivity : AppCompatActivity(), UltronCore.Ui {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         UltronCore.refreshCaches()
         UltronCore.ensureListening()
+        if (UltronCore.prefs.alwaysOn && hasMic() && !UltronService.running) UltronService.start(this)
+        refreshButtons()
     }
 
     // ---------------- UI callbacks from UltronCore ----------------
@@ -178,9 +188,10 @@ class MainActivity : AppCompatActivity(), UltronCore.Ui {
             Triple("Do Not Disturb / Silent mode", nm.isNotificationPolicyAccessGranted) {
                 startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
             },
-            Triple("Battery optimization off (hands-free band na ho)", pm.isIgnoringBatteryOptimizations(packageName)) {
+            Triple("Battery optimization off (background mein band na ho)", pm.isIgnoringBatteryOptimizations(packageName)) {
                 startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
             },
+            Triple("Autostart / background allow (Xiaomi, Oppo, Vivo, Realme…)", false) { openAutostart() },
             Triple("Default assistant (home/power long-press)", isDefaultAssistant()) {
                 if (Build.VERSION.SDK_INT >= 29) {
                     val rm = getSystemService(RoleManager::class.java)
@@ -196,6 +207,26 @@ class MainActivity : AppCompatActivity(), UltronCore.Ui {
             .setItems(labels) { _, which -> items[which].third() }
             .setPositiveButton("Done", null)
             .show()
+    }
+
+    /** Phone makers' own "autostart" screens; without it some phones kill background apps. */
+    private fun openAutostart() {
+        val tries = listOf(
+            ComponentName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity"),
+            ComponentName("com.coloros.safecenter", "com.coloros.safecenter.permission.startup.StartupAppListActivity"),
+            ComponentName("com.coloros.safecenter", "com.coloros.safecenter.startupapp.StartupAppListActivity"),
+            ComponentName("com.oppo.safe", "com.oppo.safe.permission.startup.StartupAppListActivity"),
+            ComponentName("com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.BgStartUpManagerActivity"),
+            ComponentName("com.iqoo.secure", "com.iqoo.secure.ui.phoneoptimize.AddWhiteListActivity"),
+            ComponentName("com.huawei.systemmanager", "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity"),
+            ComponentName("com.oneplus.security", "com.oneplus.security.chainlaunch.view.ChainLaunchAppListActivity"),
+            ComponentName("com.samsung.android.lool", "com.samsung.android.sm.battery.ui.BatteryActivity"),
+        )
+        for (c in tries) {
+            try { startActivity(Intent().setComponent(c)); Toast.makeText(this, "Ultron ko ON karo", Toast.LENGTH_LONG).show(); return } catch (_: Exception) {}
+        }
+        Toast.makeText(this, "App info → Battery → \"Unrestricted\" / \"Background allow\" chuno", Toast.LENGTH_LONG).show()
+        startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
     }
 
     private fun isDefaultAssistant(): Boolean {
@@ -379,10 +410,11 @@ class MainActivity : AppCompatActivity(), UltronCore.Ui {
 
         // Listening
         val engine = RadioGroup(this).apply { orientation = RadioGroup.VERTICAL }
-        val rVosk = RadioButton(this).apply { text = "Offline — hamesha sunta hai, koi beep nahi (recommended)"; id = View.generateViewId() }
-        val rGoogle = RadioButton(this).apply { text = "Google — zyada accurate, internet chahiye"; id = View.generateViewId() }
-        engine.addView(rVosk); engine.addView(rGoogle)
-        engine.check(if (p.sttEngine == "google") rGoogle.id else rVosk.id)
+        val rCloud = RadioButton(this).apply { text = "Accurate (server) — sabse sahi, koi beep nahi (recommended)"; id = View.generateViewId() }
+        val rVosk = RadioButton(this).apply { text = "Offline — bina internet, kam accurate"; id = View.generateViewId() }
+        val rGoogle = RadioButton(this).apply { text = "Google — internet chahiye, beep aa sakti hai"; id = View.generateViewId() }
+        engine.addView(rCloud); engine.addView(rVosk); engine.addView(rGoogle)
+        engine.check(when (p.sttEngine) { "google" -> rGoogle.id; "vosk" -> rVosk.id; else -> rCloud.id })
         val glang = field(p.speechLang, "en-IN")
 
         // Messages & other
@@ -411,7 +443,7 @@ class MainActivity : AppCompatActivity(), UltronCore.Ui {
             .setPositiveButton("Save") { _, _ ->
                 p.voicePitch = pitch.value(0.5f, 1.2f)
                 p.voiceRate = rate.value(0.7f, 1.3f)
-                p.sttEngine = if (engine.checkedRadioButtonId == rGoogle.id) "google" else "vosk"
+                p.sttEngine = when (engine.checkedRadioButtonId) { rGoogle.id -> "google"; rVosk.id -> "vosk"; else -> "cloud" }
                 p.speechLang = glang.text.toString()
                 p.countryCode = cc.text.toString()
                 p.defaultMsgApp = if (group.checkedRadioButtonId == rSms.id) "sms" else "whatsapp"

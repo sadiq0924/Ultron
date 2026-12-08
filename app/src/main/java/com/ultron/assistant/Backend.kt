@@ -20,6 +20,9 @@ object Backend {
     @Volatile private var lastRefresh = 0L
     private var sp: SharedPreferences? = null
 
+    /** Called (on a background thread) after a refresh, e.g. so listening can switch to the accurate engine. */
+    @Volatile var onRefreshed: (() -> Unit)? = null
+
     val appToken: String get() = BuildConfig.ULTRON_APP_TOKEN
 
     fun init(ctx: Context) {
@@ -51,6 +54,7 @@ object Backend {
             voiceReady = h.optBoolean("voice", false)
             sp?.edit()?.putBoolean("voice", voiceReady)?.apply()
         } catch (_: Exception) {}
+        onRefreshed?.invoke()
     }
 
     /** Use the backend voice unless it isn't set up or failed a moment ago. */
@@ -59,15 +63,19 @@ object Backend {
     fun voiceFailed() { voiceDownUntil = System.currentTimeMillis() + 5 * 60_000 }
 
     /** Opens a POST to the backend with the app token. */
-    fun post(path: String, body: String, readTimeoutMs: Int = 60_000): HttpURLConnection {
+    fun post(path: String, body: String, readTimeoutMs: Int = 60_000): HttpURLConnection =
+        postBytes(path, body.toByteArray(Charsets.UTF_8), "application/json", readTimeoutMs)
+
+    fun postBytes(path: String, body: ByteArray, contentType: String, readTimeoutMs: Int = 60_000): HttpURLConnection {
         val con = (URL("$url$path").openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = 15_000; readTimeout = readTimeoutMs
             doOutput = true
-            setRequestProperty("Content-Type", "application/json")
+            setRequestProperty("Content-Type", contentType)
             if (appToken.isNotBlank()) setRequestProperty("X-App-Token", appToken)
+            setFixedLengthStreamingMode(body.size)
         }
-        con.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+        con.outputStream.use { it.write(body) }
         return con
     }
 

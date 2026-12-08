@@ -88,7 +88,9 @@ object UltronCore {
         }, mind) { name, input -> runTool(name, input) }
         initialized = true
         // Warm up the offline model in the background so the first command is fast
-        if (prefs.sttEngine == "vosk") io.execute { try { VoskStt.loadModel(app) } catch (_: Throwable) {} }
+        // The offline model is also the backup for the cloud engine, so warm it up either way.
+        if (prefs.sttEngine != "google") io.execute { try { VoskStt.loadModel(app) } catch (_: Throwable) {} }
+        Backend.onRefreshed = { main.post { ensureListening() } }
     }
 
     private fun status(s: String) { lastStatus = s; ui?.onStatus(s) }
@@ -106,7 +108,10 @@ object UltronCore {
 
     private val sttCallback = object : Stt.Callback {
         override fun onState(state: String) {
-            if (state == "ready") { setListeningUi(true); idleStatus() } else status(state)
+            if (state == "ready") {
+                setListeningUi(true)
+                if (!busy && !speaker.speaking && pending == Pending.NONE) idleStatus()
+            } else status(state)
         }
         override fun onPartial(text: String) {
             if (busy || speaker.speaking) return
@@ -121,7 +126,7 @@ object UltronCore {
             setListeningUi(false)
             status(message)
             log("Ultron", message)
-            if (sttKind == "vosk") { // fall back to Google so the app still works
+            if (sttKind == "vosk" && prefs.sttEngine == "vosk") { // fall back to Google so the app still works
                 stt = null; sttKind = ""
                 prefs.sttEngine = "google"
                 main.postDelayed({ ensureListening() }, 500)
@@ -134,20 +139,48 @@ object UltronCore {
     /** Starts or stops the microphone so it matches what the app needs. Safe to call any time. */
     fun ensureListening() {
         if (!initialized) return
-        val kind = prefs.sttEngine
+        val kind = engineKind()
         if (stt != null && sttKind != kind) { stt?.stop(); stt = null }
         if (androidx.core.content.ContextCompat.checkSelfPermission(app, android.Manifest.permission.RECORD_AUDIO) !=
             android.content.pm.PackageManager.PERMISSION_GRANTED) {
             status("Mic permission dijiye"); return
         }
         if (wantMic()) {
-            val s = stt ?: (if (kind == "google") GoogleStt(app) { prefs.speechLang } else VoskStt(app)).also { stt = it; sttKind = kind }
+            val s = stt ?: when (kind) {
+                "google" -> GoogleStt(app) { prefs.speechLang }
+                "cloud" -> CloudStt().also { c -> c.onTrouble = { onCloudTrouble() } }
+                else -> VoskStt(app)
+            }.also { stt = it; sttKind = kind }
             if (!s.running) s.start(sttCallback)
             if (speaker.speaking || busy) s.pause() else s.resume()
         } else {
             stt?.stop(); stt = null
             setListeningUi(false)
             status("Mic band hai")
+        }
+    }
+
+    private var cloudTroubleUntil = 0L
+    private val cloudTroubles = ArrayDeque<Long>()
+
+    /** Accurate cloud listening when Ultron's server is set up; otherwise (or while it has trouble) the offline model. */
+    private fun engineKind(): String {
+        val k = prefs.sttEngine
+        if (k != "cloud") return k
+        return if (Backend.url.isNotBlank() && System.currentTimeMillis() > cloudTroubleUntil) "cloud" else "vosk"
+    }
+
+    /** Server busy or unreachable 3 times in 2 minutes: use the offline model for 5 minutes, then try again. */
+    private fun onCloudTrouble() {
+        val now = System.currentTimeMillis()
+        cloudTroubles.addLast(now)
+        while (cloudTroubles.isNotEmpty() && now - cloudTroubles.first() > 120_000) cloudTroubles.removeFirst()
+        if (cloudTroubles.size >= 3) {
+            cloudTroubles.clear()
+            cloudTroubleUntil = now + 5 * 60_000
+            log("Ultron", "Server abhi busy hai, 5 minute offline sun raha hoon.")
+            ensureListening()
+            main.postDelayed({ ensureListening() }, 5 * 60_000 + 1000)
         }
     }
 

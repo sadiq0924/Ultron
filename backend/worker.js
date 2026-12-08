@@ -11,6 +11,7 @@
  *   GET  /health  -> {ok, brain, voice}
  *   POST /chat    -> {messages, tools}  => Groq chat-completion response
  *   POST /tts     -> {text, stability, style} => audio/mpeg
+ *   POST /stt     -> WAV audio body => {text}   (Groq Whisper; hears "Ultron", Hinglish, app names)
  */
 
 const DEFAULT_MODELS = "openai/gpt-oss-120b,openai/gpt-oss-20b,qwen/qwen3.8-27b";
@@ -38,6 +39,7 @@ export default {
     try {
       if (request.method === "POST" && url.pathname === "/chat") return await chat(await request.json(), env);
       if (request.method === "POST" && url.pathname === "/tts") return await tts(await request.json(), env);
+      if (request.method === "POST" && url.pathname === "/stt") return await stt(request, env);
     } catch (e) {
       return json({ error: "server_error", detail: String(e && e.message || e).slice(0, 200) }, 500);
     }
@@ -122,4 +124,46 @@ async function tts(body, env) {
   });
   if (!r.ok) return json({ error: "voice_failed", status: r.status, detail: (await r.text()).slice(0, 200) }, 502);
   return new Response(r.body, { headers: { "content-type": "audio/mpeg" } });
+}
+
+// Words Whisper should expect; also nudges it to write Hinglish in Roman letters.
+const STT_PROMPT = "Ultron, Instagram kholo. Ultron, Rahul ko call lagao. Ultron, WhatsApp pe message bhejo. Torch on karo, agli reel.";
+// Things Whisper sometimes "hears" in silence or noise.
+const HALLUCINATIONS = /^(thank you|thanks for watching|subscribe|subtitles by|you|bye|\.|धन्यवाद|शुक्रिया)[.!]*$/i;
+
+async function stt(request, env) {
+  if (!env.GROQ_API_KEY) return json({ error: "brain_not_configured" }, 503);
+  const audio = await request.arrayBuffer();
+  if (audio.byteLength < 3200) return json({ text: "" });          // under 0.1 s
+  if (audio.byteLength > 4_000_000) return json({ error: "too_long" }, 413);
+  const models = (env.STT_MODELS || "whisper-large-v3-turbo,whisper-large-v3").split(",").map((m) => m.trim()).filter(Boolean);
+  let last = null;
+  for (const model of models) {
+    const form = new FormData();
+    form.append("file", new Blob([audio], { type: "audio/wav" }), "speech.wav");
+    form.append("model", model);
+    form.append("prompt", STT_PROMPT);
+    form.append("temperature", "0");
+    form.append("response_format", "verbose_json");
+    const r = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
+      method: "POST",
+      headers: { authorization: `Bearer ${env.GROQ_API_KEY}` },
+      body: form,
+    });
+    if (r.ok) {
+      const d = await r.json();
+      const segs = Array.isArray(d.segments) ? d.segments : null;
+      // Drop pieces that are probably not speech at all.
+      let text = segs
+        ? segs.filter((s) => !(s.no_speech_prob > 0.6 && s.avg_logprob < -0.7)).map((s) => s.text).join(" ")
+        : d.text || "";
+      text = text.replace(/\s+/g, " ").trim();
+      if (HALLUCINATIONS.test(text) || text === STT_PROMPT) text = "";
+      return json({ text, model });
+    }
+    last = r.status;
+    if (r.status === 401 || r.status === 403) return json({ error: "brain_key_rejected" }, 502);
+    if (r.status !== 429 && r.status < 500) return json({ error: "stt_failed", status: r.status }, 502);
+  }
+  return json({ error: last === 429 ? "rate_limited" : "stt_failed" }, last === 429 ? 429 : 502);
 }
