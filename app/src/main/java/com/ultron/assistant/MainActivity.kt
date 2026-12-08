@@ -54,6 +54,7 @@ class MainActivity : AppCompatActivity(), UltronCore.Ui {
 
         hud.setOnClickListener { if (!hasMic()) askPermissions() else UltronCore.onMicPressed() }
         findViewById<Button>(R.id.profile).setOnClickListener { showProfile() }
+        findViewById<Button>(R.id.mind).setOnClickListener { showMind() }
         findViewById<Button>(R.id.send).setOnClickListener { sendTyped(input) }
         input.setOnEditorActionListener { _, id, _ ->
             if (id == EditorInfo.IME_ACTION_SEND) { sendTyped(input); true } else false
@@ -107,6 +108,8 @@ class MainActivity : AppCompatActivity(), UltronCore.Ui {
 
     private fun refreshButtons() {
         handsfree.text = if (UltronService.running) "Hands-free: ON" else "Hands-free: OFF"
+        val who = UltronCore.prefs.userName.split(" ").firstOrNull().orEmpty()
+        findViewById<Button>(R.id.mind).text = if (who.isNotBlank()) "Mind: ${who.take(8)}" else "Mind"
         val allOk = UltronAccessibilityService.isOn && UltronNotificationListener.connected
         findViewById<Button>(R.id.access).text = if (allOk) "Permissions ✓" else "Permissions !"
     }
@@ -244,6 +247,8 @@ class MainActivity : AppCompatActivity(), UltronCore.Ui {
                 p.aboutMe = about.text.toString()
                 p.talkStyle = style.text.toString()
                 p.replyLanguage = when (lang.checkedRadioButtonId) { rHi.id -> "hindi"; rEn.id -> "english"; else -> "hinglish" }
+                UltronCore.profileSaved()
+                refreshButtons()
                 val who = p.callName.ifBlank { p.userName.split(" ").firstOrNull().orEmpty() }
                 UltronCore.speaker.speak(
                     if (who.isNotBlank()) "Shukriya $who! Ab main aapko achhe se jaanta hoon." else "Shukriya! Profile save ho gaya.",
@@ -252,6 +257,71 @@ class MainActivity : AppCompatActivity(), UltronCore.Ui {
             }
             .setNegativeButton("Baad mein", null)
             .show()
+    }
+
+    // ---------------- Mind (per-user memory) ----------------
+
+    private fun showMind() {
+        val p = UltronCore.prefs
+        val mind = UltronCore.mind
+        val facts = mind.facts(p.currentUser)
+        val who = p.userName.ifBlank { "Main user" }
+        val body = if (facts.isEmpty()) "Abhi kuch yaad nahi hai.\n\nUltron se baat karo — jaise \"yaad rakhna, mummy ka birthday 5 June ko hai\" — wo khud yaad rakh lega."
+            else facts.joinToString("\n") { "• $it" }
+        AlertDialog.Builder(this)
+            .setTitle("🧠 $who ka Mind (${facts.size})")
+            .setMessage(body)
+            .setPositiveButton("User badlo") { _, _ -> showUserPicker() }
+            .setNeutralButton("Sab bhula do") { _, _ ->
+                AlertDialog.Builder(this)
+                    .setMessage("$who ki saari yaadein aur purani baatein mita dein?")
+                    .setPositiveButton("Haan, mita do") { _, _ ->
+                        UltronCore.forgetEverything()
+                        Toast.makeText(this, "Mind saaf ho gaya", Toast.LENGTH_SHORT).show()
+                    }
+                    .setNegativeButton("Nahi", null)
+                    .show()
+            }
+            .setNegativeButton("Band karo", null)
+            .show()
+    }
+
+    private fun showUserPicker() {
+        val p = UltronCore.prefs
+        val users = UltronCore.mind.users()
+        val labels = users.map { (id, name) -> if (id == p.currentUser) "$name  ✓" else name } + "➕ Naya user"
+        AlertDialog.Builder(this)
+            .setTitle("Kaun baat kar raha hai?")
+            .setItems(labels.toTypedArray()) { _, which ->
+                if (which == users.size) {
+                    val input = EditText(this).apply { hint = "Naam, jaise: Priya"; isSingleLine = true }
+                    AlertDialog.Builder(this)
+                        .setTitle("Naye user ka naam")
+                        .setView(input)
+                        .setPositiveButton("Banao") { _, _ ->
+                            val n = input.text.toString().trim()
+                            if (n.isNotEmpty()) { UltronCore.switchUser(n); afterUserSwitch(true) }
+                        }
+                        .setNegativeButton("Cancel", null)
+                        .show()
+                } else {
+                    UltronCore.switchUser(users[which].second, users[which].first)
+                    afterUserSwitch(false)
+                }
+            }
+            .show()
+    }
+
+    private fun afterUserSwitch(isNew: Boolean) {
+        val p = UltronCore.prefs
+        refreshButtons()
+        val who = p.callName.ifBlank { p.userName.split(" ").firstOrNull().orEmpty() }
+        addLog("Ultron", "Ab $who ka Mind chal raha hai.")
+        UltronCore.speaker.speak(
+            if (isNew) "Namaste $who! Main aapko jaanna chahta hoon, apne baare mein bataiye." else "Welcome back $who! Mujhe sab yaad hai.",
+            Emotion.HAPPY
+        ) {}
+        if (isNew) showProfile()
     }
 
     // ---------------- Settings ----------------

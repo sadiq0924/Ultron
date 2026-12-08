@@ -176,7 +176,7 @@ class UltronAccessibilityService : AccessibilityService() {
         return null
     }
 
-    /** All visible text on the screen, top to bottom, so Claude can "see" the current app. */
+    /** All visible text on the screen, top to bottom, so the AI brain can "see" the current app. */
     fun readScreen(max: Int = 3500): String {
         val root = rootInActiveWindow ?: return ""
         val sb = StringBuilder("App: ${root.packageName}\n")

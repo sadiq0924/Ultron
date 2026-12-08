@@ -20,13 +20,13 @@ android {
         applicationId = "com.ultron.assistant"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "2.0"
+        versionCode = 3
+        versionName = "3.0"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
-        buildConfigField("String", "CLAUDE_API_KEY", "\"${secret("CLAUDE_API_KEY")}\"")
-        buildConfigField("String", "CLAUDE_MODEL", "\"${secret("CLAUDE_MODEL").ifEmpty { "claude-opus-5-5" }}\"")
+        buildConfigField("String", "GROQ_API_KEY", "\"${secret("GROQ_API_KEY")}\"")
+        buildConfigField("String", "GROQ_MODEL", "\"${secret("GROQ_MODEL").ifEmpty { "openai/gpt-oss-120b" }}\"")
         buildConfigField("String", "ELEVENLABS_API_KEY", "\"${secret("ELEVENLABS_API_KEY")}\"")
-        buildConfigField("String", "ELEVENLABS_VOICE_ID", "\"${secret("ELEVENLABS_VOICE_ID")}\"")
+        buildConfigField("String", "ELEVENLABS_VOICE_ID", "\"${secret("ELEVENLABS_VOICE_ID").ifEmpty { "AA997oQKgoifSmUaeVCr" }}\"")
     }
     buildFeatures { buildConfig = true }
 
@@ -60,9 +60,9 @@ dependencies {
     implementation("com.google.android.material:material:1.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     // Claude API (official Anthropic Java SDK, works from Kotlin)
-    implementation("com.anthropic:anthropic-java:3.14.0")
     // Offline, always-on speech recognition (no beep, no restarts)
     implementation("com.alphacephei:vosk-android:0.3.75")
     implementation("net.java.dev.jna:jna:5.18.1@aar")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 }

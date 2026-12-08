@@ -3,6 +3,18 @@
 Poori tarah voice se chalne wala assistant. Hindi / Hinglish / English samajhta hai, emotion ke saath bolta hai,
 aur phone par kaam karta hai.
 
+## v3 mein naya
+- **Groq AI brain**: Claude ki jagah ab Groq (`openai/gpt-oss-120b`) sochta hai — tez jawab (aam taur pe 1–3 second), online search bhi Groq ke andar hi.
+  Rate limit aaye to apne aap `gpt-oss-20b` / `qwen` model pe chala jaata hai.
+- **Mind (yaaddasht)**: har user ka alag dimaag. Ultron baaton se khud yaad rakhta hai (mummy ka naam, birthday, pasand, plans…),
+  aur app band karke kholne par bhi pichli baatein yaad rehti hain.
+  - "Yaad rakhna, Papa ka birthday 12 March ko hai" → yaad ho gaya
+  - "Mera birthday kab hai?" → yaad se jawab
+  - "Office wali baat bhool jao" → bhool jaata hai
+  - "Main Priya bol rahi hoon" → Priya ka alag Mind khulta hai (apna profile, apni yaadein)
+  - **Mind** button: kya-kya yaad hai dekho, user badlo, naya user banao, ya sab bhula do.
+- **Awaaz**: ElevenLabs voice ID `AA997oQKgoifSmUaeVCr` build mein default hai (ElevenLabs API key bhi chahiye).
+
 ## v2 mein naya
 - **Naya HUD interface**: purple DNA helix + gol circles. Ultron bolta hai to core hilta/chamakta hai, sunta hai to aapki awaaz pe react karta hai, sochta hai to rings tez ghoomti hain, chup ho to dheere-dheere saans leta rehta hai.
 - **Profile button**: naam, Ultron aapko kya bulaye, apne baare mein, aur baat karne ka lehja. Ultron isi andaaz mein baat karta hai.
@@ -32,7 +44,7 @@ aur phone par kaam karta hai.
 | "Back jao", "home screen", "torch on", "volume badhao" | Phone control |
 | "Type karo hello bhai" | Screen ke text box mein type |
 | "Kal ka mausam kaisa hai?", "Aaj India ka match kaun jeeta?" | Online search karke voice mein jawab |
-| "Subah 6 baje alarm lagao", "YouTube pe Arijit ke gaane chalao", "Connaught Place ka rasta dikhao" | Claude ke tools se |
+| "Subah 6 baje alarm lagao", "YouTube pe Arijit ke gaane chalao", "Connaught Place ka rasta dikhao" | AI ke tools se |
 | "Gaana roko / agla gaana" | Music control |
 | "Wifi on", "Bluetooth off", "Data on", "Hotspot", "Location on" | Toggle |
 | "Brightness 50", "brightness kam", "Silent mode", "Vibrate", "DND on", "Auto rotate off" | Settings |
@@ -42,7 +54,8 @@ aur phone par kaam karta hai.
 | (call aane pe) "Haan utha lo" / "Kaat do" | Call uthana / kaatna |
 | "Battery kitni hai", "Time kya hua" | Turant jawab |
 | "Note karo kal 5 baje meeting" / "Mere notes sunao" | Notes |
-| "Instagram pe Virat ko search karo" | Claude screen padh ke step-by-step karta hai |
+| "Instagram pe Virat ko search karo" | AI screen padh ke step-by-step karta hai |
+| "Yaad rakhna mummy ka naam Sunita hai" / "Main Priya bol rahi hoon" | Mind |
 | "Nayi baat" | Conversation reset |
 
 Ultron har jawab mein emotion chunta hai (happy, excited, caring, sad, serious, funny…) aur awaaz ki pitch/speed usi hisaab se badalti hai.
@@ -58,17 +71,21 @@ Ultron har jawab mein emotion chunta hai (happy, excited, caring, sad, serious, 
 ## Keys (build ke andar)
 Project ke root mein `secrets.properties` (git mein nahi jaata):
 ```
-CLAUDE_API_KEY=sk-ant-...
+GROQ_API_KEY=gsk_...
 ELEVENLABS_API_KEY=...
-ELEVENLABS_VOICE_ID=...
+ELEVENLABS_VOICE_ID=AA997oQKgoifSmUaeVCr
 ```
 Phir build:
 ```bash
 ./gradlew assembleRelease
 ```
+Groq free plan mein har model ki limit 8,000 tokens/minute hai. Aam baat-cheet ~2,000 tokens leti hai, online search ~7,500.
+Zyada use ho to console.groq.com pe Dev tier le lo.
+
 Code: `app/src/main/java/com/ultron/assistant/`
 - `UltronCore.kt` – sunna → samajhna → karna → bolna (fast offline commands + message flow)
-- `UltronBrain.kt` – Claude API (tools + web search)
+- `UltronBrain.kt` – Groq API (phone tools + browser search), har user ki purani baatein
+- `Mind.kt` – har user ka alag Mind (yaadein + pichli baat-cheet), `filesDir/minds/<user>.json`
 - `PhoneActions.kt` – call, SMS/WhatsApp, apps, alarm, torch, volume, brightness, wifi/bluetooth, camera…
 - `UltronAccessibilityService.kt` – swipe, like, back/home, typing, WhatsApp Send
 - `Stt.kt` – offline Vosk (lagataar, bina beep) + Google recognizer

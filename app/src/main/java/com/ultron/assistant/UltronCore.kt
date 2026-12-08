@@ -9,7 +9,7 @@ import java.util.Locale
 import java.util.concurrent.Executors
 
 /**
- * The orchestrator: hears (continuous, no beeps), understands (fast local commands first, Claude for
+ * The orchestrator: hears (continuous, no beeps), understands (fast local commands first, the Groq AI brain for
  * the rest), acts on the phone and answers with an emotional voice. All state lives on the main thread.
  */
 object UltronCore {
@@ -32,6 +32,7 @@ object UltronCore {
         private set
     private lateinit var actions: PhoneActions
     private lateinit var brain: UltronBrain
+    lateinit var mind: Mind
     private var stt: Stt? = null
     private var sttKind = ""
     private val main = Handler(Looper.getMainLooper())
@@ -76,10 +77,14 @@ object UltronCore {
         prefs = Prefs(app)
         speaker = Speaker(app, prefs)
         actions = PhoneActions(app, prefs)
+        mind = Mind(java.io.File(app.filesDir, "minds"))
+        mind.ensure(prefs.currentUser, prefs.userName)
         brain = UltronBrain({
-            BrainConfig(Secrets.claudeKey, Secrets.claudeModel, prefs.userName, null,
-                prefs.callName, prefs.aboutMe, prefs.talkStyle, prefs.replyLanguage)
-        }) { name, input -> runTool(name, input) }
+            val id = prefs.currentUser
+            BrainConfig(Secrets.groqKey, Secrets.groqModel, prefs.userName, null,
+                prefs.callName, prefs.aboutMe, prefs.talkStyle, prefs.replyLanguage,
+                id, mind.facts(id))
+        }, mind) { name, input -> runTool(name, input) }
         initialized = true
         // Warm up the offline model in the background so the first command is fast
         if (prefs.sttEngine == "vosk") io.execute { try { VoskStt.loadModel(app) } catch (_: Throwable) {} }
@@ -370,7 +375,7 @@ object UltronCore {
         val acc = UltronAccessibilityService.instance
         val words = n.split(" ").size
 
-        if (has(n, r, "nayi baat", "new chat", "reset", "bhool jao", "नई बात")) {
+        if (has(n, r, "nayi baat", "new chat", "reset", "नई बात")) {
             brain.reset(); speak("[happy] Theek hai, nayi shuruaat karte hain!"); return true
         }
 
@@ -434,7 +439,7 @@ object UltronCore {
                 has(n, r, "pichla", "previous", "पिछला") -> { actions.media("previous"); silentDone("Pichla gaana") }
                 has(n, r, "roko", "ruko", "pause", "band", "stop", "रोको", "बंद", "पॉज") -> { actions.media("pause"); silentDone("Pause") }
                 has(n, r, "chalao", "play", "bajao", "shuru", "chala", "चलाओ", "बजाओ") && words <= 3 -> { actions.media("play"); silentDone("Play") }
-                else -> return false // "Arijit ke gaane chalao" → Claude plays it on YouTube
+                else -> return false // "Arijit ke gaane chalao" → the AI plays it on YouTube
             }
             return true
         }
@@ -624,7 +629,7 @@ object UltronCore {
         if (openWord) {
             val name = nameFrom(r, openFiller)
             if (name.isEmpty()) return false
-            val appEntry = actions.findApp(name) ?: return false // let Claude figure it out
+            val appEntry = actions.findApp(name) ?: return false // let the AI figure it out
             actions.openApp(appEntry.label)
             speak("[happy] ${appEntry.label} khol raha hoon.")
             return true
@@ -805,7 +810,7 @@ object UltronCore {
     fun onWhatsAppSendFailed() = speak("[calm] WhatsApp mein message type kar diya hai, bas Send button daba dijiye.")
     fun onWhatsAppSent() = speak("[happy] Ho gaya! $msgName ko WhatsApp par message bhej diya.")
 
-    // ======================= Tools for Claude =======================
+    // ======================= Tools for the AI brain =======================
 
     /** Runs on the brain's background thread. Phone actions are thread-safe; state changes hop to main. */
     private fun runTool(name: String, input: Map<String, Any?>): ToolOutcome {
@@ -814,6 +819,22 @@ object UltronCore {
         val acc = UltronAccessibilityService.instance
         val noAcc = ToolOutcome("ERROR: accessibility permission is off. Ask the user to turn on Ultron in Accessibility settings.")
         fun onMain(block: () -> Unit) = main.post(block)
+        // Compact tools that group several actions
+        if (name == "phone_info") return when (s("what")) {
+            "recent_calls" -> runTool("recent_calls", input)
+            "contact_number" -> runTool("contact_number", input)
+            else -> runTool("read_notifications", mapOf("app" to input["name"]))
+        }
+        if (name == "open") {
+            val q = s("query")
+            return when (s("where")) {
+                "youtube" -> runTool("play_youtube", mapOf("query" to q))
+                "play_store" -> runTool("play_store", mapOf("query" to q))
+                "maps" -> runTool("navigate", mapOf("destination" to q))
+                "website" -> runTool("open_url", mapOf("url" to q))
+                else -> runTool("google_search", mapOf("query" to q))
+            }
+        }
         return when (name) {
             "make_call" -> ToolOutcome(actions.call(s("contact")))
             "send_message" -> {
@@ -919,11 +940,53 @@ object UltronCore {
             "play_store" -> ToolOutcome(actions.playStore(s("query")))
             "navigate" -> ToolOutcome(actions.navigate(s("destination")))
             "open_url" -> ToolOutcome(actions.openUrl(s("url")))
+            "remember" -> {
+                val f = s("fact")
+                ToolOutcome(if (mind.remember(prefs.currentUser, f)) "OK: remembered" else "OK: already known")
+            }
+            "forget" -> {
+                val n = mind.forget(prefs.currentUser, s("about"))
+                ToolOutcome(if (n > 0) "OK: forgot $n fact(s)" else "NOT_FOUND: nothing about that in memory")
+            }
+            "switch_user" -> {
+                val who = s("name")
+                if (who.isBlank()) return ToolOutcome("ERROR: name missing")
+                val isNew = switchUser(who)
+                val facts = mind.facts(prefs.currentUser)
+                ToolOutcome(
+                    if (isNew) "OK: new person '$who', fresh empty mind created. Greet them and get to know them."
+                    else "OK: switched to ${prefs.userName}'s mind. What you remember about them:\n" +
+                        facts.joinToString("\n").ifBlank { "(nothing yet)" }
+                )
+            }
             else -> ToolOutcome("ERROR: unknown tool $name")
         }
     }
 
-    fun refreshCaches() { if (initialized) actions.refreshCaches() }
+    /**
+     * Switch to another person's mind (memories, saved chat and profile). Creates it if new.
+     * Returns true if this person was new.
+     */
+    fun switchUser(name: String, knownId: String? = null): Boolean {
+        val users = mind.users()
+        // "Rahul" should open the existing "Rahul Sharma" mind, not a new one.
+        val id = knownId ?: users.firstOrNull { it.first == Mind.idFor(name) }?.first
+            ?: users.map { it to maxOf(TextNorm.similarity(name, it.second), TextNorm.similarity(name, it.second.split(" ").first())) }
+                .filter { it.second >= 0.8 }.maxByOrNull { it.second }?.first?.first
+            ?: Mind.idFor(name)
+        val isNew = users.none { it.first == id }
+        prefs.currentUser = id
+        if (isNew && prefs.userName.isBlank()) prefs.userName = name.trim().replaceFirstChar { it.uppercase() }
+        mind.ensure(id, prefs.userName)
+        return isNew
+    }
+
+    /** Profile name changed in the Profile screen: keep the mind's display name in sync. */
+    fun profileSaved() = mind.ensure(prefs.currentUser, prefs.userName)
+
+    fun forgetEverything() { mind.forgetAll(prefs.currentUser); brain.reset() }
+
+        fun refreshCaches() { if (initialized) actions.refreshCaches() }
 
     fun applySettings() {
         if (!initialized) return

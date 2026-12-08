@@ -4,8 +4,8 @@ import android.content.Context
 
 /** Keys baked in at build time (secrets.properties). Nothing to type in the app. */
 object Secrets {
-    val claudeKey: String get() = BuildConfig.CLAUDE_API_KEY
-    val claudeModel: String get() = BuildConfig.CLAUDE_MODEL.ifBlank { "claude-opus-5-5" }
+    val groqKey: String get() = BuildConfig.GROQ_API_KEY
+    val groqModel: String get() = BuildConfig.GROQ_MODEL.ifBlank { "openai/gpt-oss-120b" }
     val elevenKey: String get() = BuildConfig.ELEVENLABS_API_KEY
     val elevenVoiceId: String get() = BuildConfig.ELEVENLABS_VOICE_ID
     val hasClonedVoice get() = elevenKey.isNotBlank() && elevenVoiceId.isNotBlank()
@@ -17,6 +17,17 @@ class Prefs(ctx: Context) {
 
     private fun str(k: String, d: String) = sp.getString(k, d) ?: d
     private fun put(k: String, v: String) = sp.edit().putString(k, v).apply()
+
+    /** Id of the person currently talking to Ultron (selects their profile and Mind). */
+    var currentUser: String
+        get() = str("current_user", Mind.DEFAULT_ID)
+        set(v) = put("current_user", v.ifBlank { Mind.DEFAULT_ID })
+
+    // Profile values are stored per user. The first user also reads values saved before multi-user existed.
+    private fun uk(k: String) = "$k@$currentUser"
+    private fun ustr(k: String): String =
+        sp.getString(uk(k), null) ?: if (currentUser == Mind.DEFAULT_ID) str(k, "") else ""
+    private fun uput(k: String, v: String) = sp.edit().putString(uk(k), v).apply()
 
     /** "vosk" = offline, always-on, no beep. "google" = online recognizer (more accurate, may beep). */
     var sttEngine: String
@@ -74,28 +85,28 @@ class Prefs(ctx: Context) {
         set(v) = sp.edit().putBoolean("announce", v).apply()
 
     var userName: String
-        get() = str("user_name", "")
-        set(v) = put("user_name", v.trim())
+        get() = ustr("user_name")
+        set(v) = uput("user_name", v.trim())
 
     /** How Ultron should address the user: "Boss", "Rahul bhai", "Sir"… */
     var callName: String
-        get() = str("call_name", "")
-        set(v) = put("call_name", v.trim())
+        get() = ustr("call_name")
+        set(v) = uput("call_name", v.trim())
 
     /** Free text the user writes about themself: city, work, family, likes… */
     var aboutMe: String
-        get() = str("about_me", "")
-        set(v) = put("about_me", v.trim())
+        get() = ustr("about_me")
+        set(v) = uput("about_me", v.trim())
 
     /** How the user talks / wants Ultron to talk: "Haryanvi desi", "Mumbai tapori", "respectful"… */
     var talkStyle: String
-        get() = str("talk_style", "")
-        set(v) = put("talk_style", v.trim())
+        get() = ustr("talk_style")
+        set(v) = uput("talk_style", v.trim())
 
     /** hinglish | hindi | english */
     var replyLanguage: String
-        get() = str("reply_lang", "hinglish")
-        set(v) = put("reply_lang", v)
+        get() = ustr("reply_lang").ifBlank { "hinglish" }
+        set(v) = uput("reply_lang", v)
 
     var profileAsked: Boolean
         get() = sp.getBoolean("profile_asked", false)
