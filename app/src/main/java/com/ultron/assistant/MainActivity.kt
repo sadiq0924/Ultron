@@ -388,8 +388,6 @@ class MainActivity : AppCompatActivity(), UltronCore.Ui {
         engine.addView(rVosk); engine.addView(rGoogle)
         engine.check(if (p.sttEngine == "google") rGoogle.id else rVosk.id)
         val glang = field(p.speechLang, "en-IN")
-        val wakeWord = field(p.wakeWord, "ultron")
-        val wake = CheckBox(this).apply { text = "Har command se pehle wake word bolna zaroori"; isChecked = p.wakeWordRequired }
 
         // Messages & other
         val cc = field(p.countryCode, "91").apply { inputType = InputType.TYPE_CLASS_NUMBER }
@@ -407,7 +405,7 @@ class MainActivity : AppCompatActivity(), UltronCore.Ui {
         box.addView(cloned); box.addView(test)
         box.addView(label("SUNNA")); box.addView(engine)
         box.addView(label("Google ki bhasha (en-IN = Hinglish, hi-IN = Hindi)")); box.addView(glang)
-        box.addView(label("Wake word")); box.addView(wakeWord); box.addView(wake)
+        box.addView(label("Wake word: \"Ultron\" — har command mein Ultron bolna zaroori hai. Bina Ultron bole wo jawab nahi dega."))
         box.addView(label("MESSAGES")); box.addView(group); box.addView(confirm); box.addView(announce)
         box.addView(label("Country code (WhatsApp ke liye)")); box.addView(cc)
 
@@ -420,8 +418,6 @@ class MainActivity : AppCompatActivity(), UltronCore.Ui {
                 p.useClonedVoice = cloned.isChecked
                 p.sttEngine = if (engine.checkedRadioButtonId == rGoogle.id) "google" else "vosk"
                 p.speechLang = glang.text.toString()
-                p.wakeWord = wakeWord.text.toString()
-                p.wakeWordRequired = wake.isChecked
                 p.countryCode = cc.text.toString()
                 p.defaultMsgApp = if (group.checkedRadioButtonId == rSms.id) "sms" else "whatsapp"
                 p.confirmBeforeSend = confirm.isChecked

@@ -58,13 +58,9 @@ class Prefs(ctx: Context) {
         get() = sp.getBoolean("cloned_voice", true)
         set(v) = sp.edit().putBoolean("cloned_voice", v).apply()
 
-    var wakeWord: String
-        get() = str("wake_word_text", "ultron")
-        set(v) = put("wake_word_text", v.trim().ifEmpty { "ultron" })
-
-    var wakeWordRequired: Boolean
-        get() = sp.getBoolean("wake_word", true)
-        set(v) = sp.edit().putBoolean("wake_word", v).apply()
+    /** Ultron only reacts to speech that contains its name (no custom wake word, no switching it off). */
+    val wakeWord: String get() = "ultron"
+    val wakeWordRequired: Boolean get() = true
 
     var countryCode: String
         get() = str("country_code", "91")

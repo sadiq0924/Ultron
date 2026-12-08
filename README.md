@@ -13,6 +13,9 @@ aur phone par kaam karta hai.
   - "Office wali baat bhool jao" → bhool jaata hai
   - "Main Priya bol rahi hoon" → Priya ka alag Mind khulta hai (apna profile, apni yaadein)
   - **Mind** button: kya-kya yaad hai dekho, user badlo, naya user banao, ya sab bhula do.
+- **Sirf "Ultron" bolne par jawab**: bina "Ultron" bole Ultron kuch nahi karta — na jawab ke baad khula rehta hai, na TV/baat-cheet pe react karta hai.
+  "Ultron" sentence mein kahin bhi bol sakte ho: "Ultron, Instagram kholo" ya "Instagram kholo Ultron". Sirf "Ultron" bolo to "Haan, boliye?" pooch ke agla sentence sunta hai.
+  Ultron ne khud sawaal poocha ho ("Kya message bhejna hai?", "Bhej doon?") to 25 second tak jawab bina "Ultron" ke de sakte ho. HUD tap karke bhi bina naam ke bol sakte ho.
 - **Awaaz**: ElevenLabs voice ID `AA997oQKgoifSmUaeVCr` build mein default hai (ElevenLabs API key bhi chahiye).
 
 ## v2 mein naya
@@ -65,7 +68,6 @@ Ultron har jawab mein emotion chunta hai (happy, excited, caring, sad, serious, 
 - **Pitch** slider: left = bhaari awaaz. **Speed** slider.
 - **Meri cloned awaaz**: jab ElevenLabs keys build mein hon.
 - **Sunna**: Offline (bina beep, hamesha on) ya Google (zyada accurate, internet).
-- **Wake word**: "ultron" ki jagah kuch aur rakh sakte ho; ya band kar do.
 - **Message confirm** aur **call/message announce** on/off.
 
 ## Keys (build ke andar)

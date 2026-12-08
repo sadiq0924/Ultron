@@ -183,7 +183,10 @@ object UltronCore {
         speaker.speak(text, emo) {
             if (!busy) restMode()
             after?.invoke()
-            if (pending == Pending.NONE) followUpUntil = System.currentTimeMillis() + 8_000
+            // No open "follow-up" window: the next command needs "Ultron" again.
+            // Only an open question from Ultron (message text, "bhej doon?") is answered without it, for a short time.
+            main.removeCallbacks(expirePending)
+            if (pending != Pending.NONE && pending != Pending.CALL_ANSWER) main.postDelayed(expirePending, 25_000)
             if (!busy) stt?.resume()
             if (pending == Pending.NONE && !busy) idleStatus()
         }
@@ -198,11 +201,16 @@ object UltronCore {
 
     private fun wakeVariants(): List<String> {
         val w = TextNorm.norm(prefs.wakeWord)
-        return if (w == "ultron") listOf("ultron", "altron", "ultran", "altran", "ultaron", "altaron", "ultra", "altra", "alton")
+        // Spellings the recognisers produce for "Ultron" (Devanagari is transliterated first). Plain "ultra" is left
+        // out on purpose so phrases like "ultra HD" don't wake it.
+        return if (w == "ultron") listOf("ultron", "altron", "ultran", "altran", "ultaron", "altaron", "alton", "ultroon")
         else listOf(w)
     }
 
-    /** Finds the wake word anywhere in the sentence and returns what comes after it, or null. */
+    /**
+     * Finds the wake word anywhere in the sentence and returns the command without it, or null if "Ultron" wasn't said.
+     * "Ultron, Instagram kholo" and "Instagram kholo Ultron" both give "Instagram kholo".
+     */
     private fun afterWakeWord(raw: String): String? {
         val tokens = raw.trim().split(Regex("\\s+"))
         val variants = wakeVariants()
@@ -212,11 +220,24 @@ object UltronCore {
                 val cand = TextNorm.norm(tokens.subList(i, i + len).joinToString(""))
                 if (cand.length < 4) continue
                 if (variants.any { TextNorm.similarity(cand, it) >= 0.78 }) {
-                    return tokens.drop(i + len).joinToString(" ").trim().trimStart(',', '.', '!')
+                    val after = tokens.drop(i + len).joinToString(" ").trim().trimStart(',', '.', '!', '?').trim()
+                    val before = tokens.take(i).joinToString(" ").trim().trimEnd(',', '.', '!', '?').trim()
+                    return after.ifEmpty { before }
                 }
             }
         }
         return null
+    }
+
+    /** Nobody answered Ultron's question: drop it so later speech without "Ultron" is ignored again. */
+    private val expirePending = Runnable {
+        if (pending != Pending.NONE && pending != Pending.CALL_ANSWER && !busy && !speaker.speaking &&
+            !(pending == Pending.MSG_TEXT && dictation.isNotEmpty())) {
+            pending = Pending.NONE
+            dictation.clear()
+            followUpUntil = 0
+            idleStatus()
+        }
     }
 
     /** Text coming from the microphone. */
@@ -243,8 +264,10 @@ object UltronCore {
             }
             if (rest.isEmpty()) {
                 log("Aap", text)
-                followUpUntil = System.currentTimeMillis() + 12_000
-                speak("[happy] Haan ${callName()}, boliye?".replace("  ", " ").replace(" ,", ","))
+                // Just "Ultron": answer and listen to the next sentence (10 s) without needing the name again.
+                speak("[happy] Haan ${callName()}, boliye?".replace("  ", " ").replace(" ,", ",")) {
+                    followUpUntil = System.currentTimeMillis() + 10_000
+                }
                 return
             }
             handleText(rest, fromVoice = true)
