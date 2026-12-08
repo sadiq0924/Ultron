@@ -433,6 +433,7 @@ class PhoneActions(private val ctx: Context, private val prefs: Prefs) {
 
     // ---------------- Calls in progress ----------------
 
+    @android.annotation.SuppressLint("MissingPermission") // checked by has() above, and SecurityException is caught
     fun answerCall(): String {
         if (!has(Manifest.permission.ANSWER_PHONE_CALLS)) return "ERROR: answer-call permission nahi hai"
         return try {
@@ -441,6 +442,7 @@ class PhoneActions(private val ctx: Context, private val prefs: Prefs) {
         } catch (e: Exception) { "ERROR: ${e.message}" }
     }
 
+    @android.annotation.SuppressLint("MissingPermission") // checked by has() above, and SecurityException is caught
     fun endCall(): String {
         if (!has(Manifest.permission.ANSWER_PHONE_CALLS)) return "ERROR: end-call permission nahi hai"
         return try {

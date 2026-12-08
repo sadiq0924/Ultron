@@ -24,7 +24,7 @@ class BrainLoopTest {
             """ else """
                 {"id":"c2","object":"chat.completion","model":"openai/gpt-oss-120b",
                  "choices":[{"index":0,"finish_reason":"stop","message":{"role":"assistant",
-                   "content":"[happy] Instagram khol diya! 【1†source】 https://x.com"}}]}
+                   "content":"[happy] Instagram khol diya! 【1†source】 https://x.com[calm] Aur kuch?"}}]}
             """
         thread(isDaemon = true) {
             while (!server.isClosed) {
@@ -68,7 +68,7 @@ class BrainLoopTest {
             println("REPLY: $reply")
             bodies.forEachIndexed { i, b -> println("REQUEST ${i + 1}: ${b.take(900)}…") }
 
-            assertEquals("[happy] Instagram khol diya!", reply)
+            assertEquals("[happy] Instagram khol diya! Aur kuch?", reply)
             assertEquals(listOf("open_app" to mapOf("name" to "Instagram")), calls)
             assertEquals(2, bodies.size)
             val first = JSONObject(bodies[0])
@@ -88,7 +88,7 @@ class BrainLoopTest {
             assertEquals("call_1", toolMsg.getString("tool_call_id"))
             assertEquals("OK: opened Instagram", toolMsg.getString("content"))
             assertTrue("assistant tool call replayed", second.getJSONObject(second.length() - 2).has("tool_calls"))
-            assertEquals(listOf(Triple("ravi", "instagram kholo yaar", "[happy] Instagram khol diya!")), saved)
+            assertEquals(listOf(Triple("ravi", "instagram kholo yaar", "[happy] Instagram khol diya! Aur kuch?")), saved)
         } finally {
             server.close()
         }

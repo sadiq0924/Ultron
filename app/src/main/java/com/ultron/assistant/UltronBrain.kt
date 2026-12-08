@@ -211,8 +211,19 @@ ${memoryBlock()}
         o.keys().asSequence().associateWith { k -> o.opt(k).takeUnless { it == JSONObject.NULL } }
     } catch (_: Exception) { emptyMap() }
 
+    private val emotionTag = Regex("\\[(happy|excited|calm|caring|sad|serious|funny|angry)]", RegexOption.IGNORE_CASE)
+
+    /** Keep exactly one emotion tag, at the start, so a second "[calm]" is never read out loud. */
+    private fun oneTag(s: String): String {
+        val first = emotionTag.find(s) ?: return s
+        val rest = s.replace(emotionTag, " ").replace(Regex("\\s+"), " ").trim()
+        return "[${first.groupValues[1].lowercase()}] $rest"
+    }
+
     /** Text-to-speech friendly: no citation marks, links or markdown. */
-    private fun clean(s: String) = s
+    private fun clean(s: String) = oneTag(cleanText(s))
+
+    private fun cleanText(s: String) = s
         .replace(Regex("(?s)<think>.*?</think>"), "")
         .replace(Regex("【[^】]*】"), "")
         .replace(Regex("https?://\\S+"), "")
