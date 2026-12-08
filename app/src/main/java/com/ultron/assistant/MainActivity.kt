@@ -23,7 +23,6 @@ import android.widget.LinearLayout
 import android.widget.RadioButton
 import android.widget.RadioGroup
 import android.widget.ScrollView
-import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
@@ -358,54 +357,16 @@ class MainActivity : AppCompatActivity(), UltronCore.Ui {
 
     // ---------------- Settings ----------------
 
-    private fun showVoicePicker() {
-        val sp = UltronCore.speaker
-        val voices = sp.indianVoices()
-        if (voices.isEmpty()) {
-            Toast.makeText(this, "Koi Hindi/Indian voice nahi mili. 'Speech Services by Google' install/update karein.", Toast.LENGTH_LONG).show()
-            startActivity(Intent("com.android.settings.TTS_SETTINGS"))
-            return
-        }
-        val p = UltronCore.prefs
-        val labels = voices.mapIndexed { i, v ->
-            val lang = if (v.locale.language == "hi") "Hindi" else "English (India)"
-            val net = if (v.isNetworkConnectionRequired) " · online" else ""
-            "Awaaz ${i + 1} — $lang$net"
-        }.toTypedArray()
-        var chosen = voices.indexOfFirst { it.name == p.voiceName }.coerceAtLeast(0)
-        AlertDialog.Builder(this)
-            .setTitle("Awaaz chuno (tap = suno)")
-            .setSingleChoiceItems(labels, chosen) { _, which -> chosen = which; sp.preview(voices[which].name) }
-            .setPositiveButton("Ye wali") { _, _ ->
-                p.voiceName = voices[chosen].name
-                UltronCore.applySettings()
-                Toast.makeText(this, "Awaaz set ho gayi", Toast.LENGTH_SHORT).show()
-            }
-            .setNegativeButton("Cancel") { _, _ -> sp.stop() }
-            .show()
-    }
-
     private fun showSettings() {
         val p = UltronCore.prefs
         val pad = (16 * resources.displayMetrics.density).toInt()
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, pad / 2, pad, 0) }
         fun label(t: String) = TextView(this).apply { text = t; setPadding(0, pad / 2, 0, 0) }
         fun field(v: String, hint: String) = EditText(this).apply { setText(v); this.hint = hint; isSingleLine = true }
-        fun slider(min: Float, max: Float, value: Float) = SeekBar(this).apply {
-            this.max = 100; progress = (((value - min) / (max - min)) * 100).toInt().coerceIn(0, 100)
-        }
-        fun SeekBar.value(min: Float, max: Float) = min + (max - min) * progress / 100f
-
-        // Voice
-        val pickVoice = Button(this).apply { text = if (Backend.voiceUsable()) "🎙 Backup awaaz chuno (server band ho tab)" else "🎙 Awaaz chuno (male / female)"; setOnClickListener { showVoicePicker() } }
-        val pitch = slider(0.5f, 1.2f, p.voicePitch)
-        val rate = slider(0.7f, 1.3f, p.voiceRate)
+        // Voice: one fixed voice for everyone, only a test button
         val test = Button(this).apply {
-            text = "▶ Test awaaz"
-            setOnClickListener {
-                p.voicePitch = pitch.value(0.5f, 1.2f); p.voiceRate = rate.value(0.7f, 1.3f)
-                UltronCore.speaker.speak("Main Ultron hoon. Hukum kijiye, aaj kya karna hai?", Emotion.CALM) {}
-            }
+            text = "▶ Ultron ki awaaz suno"
+            setOnClickListener { UltronCore.speaker.speak("Main Ultron hoon. Hukum kijiye, aaj kya karna hai?", Emotion.CALM) {} }
         }
 
         // Listening
@@ -427,10 +388,7 @@ class MainActivity : AppCompatActivity(), UltronCore.Ui {
         val confirm = CheckBox(this).apply { text = "Message bhejne se pehle padh ke sunao"; isChecked = p.confirmBeforeSend }
         val announce = CheckBox(this).apply { text = "Aane wali call / message bol ke batao"; isChecked = p.announce }
 
-        box.addView(label("AWAAZ")); box.addView(pickVoice)
-        box.addView(label("Bhaari ⟵ Pitch ⟶ Patli")); box.addView(pitch)
-        box.addView(label("Dheere ⟵ Speed ⟶ Tez")); box.addView(rate)
-        box.addView(test)
+        box.addView(label("AWAAZ — sabke liye ek hi: Ultron ki apni awaaz")); box.addView(test)
         box.addView(label("SUNNA")); box.addView(engine)
         box.addView(label("Google ki bhasha (en-IN = Hinglish, hi-IN = Hindi)")); box.addView(glang)
         box.addView(label("Wake word: \"Ultron\" — har command mein Ultron bolna zaroori hai. Bina Ultron bole wo jawab nahi dega."))
@@ -441,8 +399,6 @@ class MainActivity : AppCompatActivity(), UltronCore.Ui {
             .setTitle("Ultron Settings")
             .setView(ScrollView(this).apply { addView(box) })
             .setPositiveButton("Save") { _, _ ->
-                p.voicePitch = pitch.value(0.5f, 1.2f)
-                p.voiceRate = rate.value(0.7f, 1.3f)
                 p.sttEngine = when (engine.checkedRadioButtonId) { rGoogle.id -> "google"; rVosk.id -> "vosk"; else -> "cloud" }
                 p.speechLang = glang.text.toString()
                 p.countryCode = cc.text.toString()

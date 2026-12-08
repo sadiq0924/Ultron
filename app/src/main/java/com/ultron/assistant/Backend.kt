@@ -29,7 +29,7 @@ object Backend {
         val p = ctx.getSharedPreferences("ultron_backend", Context.MODE_PRIVATE)
         sp = p
         url = p.getString("url", null)?.takeIf { it.isNotBlank() } ?: BuildConfig.ULTRON_BACKEND_URL.trimEnd('/')
-        voiceReady = p.getBoolean("voice", false)
+        voiceReady = p.getBoolean("voice", true) // assume Ultron's voice until the server says otherwise
         refreshAsync()
     }
 

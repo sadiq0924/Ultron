@@ -38,8 +38,9 @@ enum class Emotion(val pitch: Float, val rate: Float, val emoji: String, val sta
 }
 
 /**
- * Ultron's voice. Uses Ultron's own voice from the backend (ElevenLabs runs there) when it is set up,
- * otherwise a male Android voice with a lowered (heavier) pitch. Main thread only.
+ * Ultron's voice: one fixed voice for everyone — the ElevenLabs voice chosen by the owner, made on the backend.
+ * There is no voice choice in the app. Only if that voice can't be reached (no internet, server down, ElevenLabs
+ * limit used up) a fixed heavy male phone voice speaks instead, so Ultron never goes silent. Main thread only.
  */
 class Speaker(private val ctx: Context, private val prefs: Prefs) : TextToSpeech.OnInitListener {
 
@@ -71,15 +72,10 @@ class Speaker(private val ctx: Context, private val prefs: Prefs) : TextToSpeech
         id?.let { pendingDone.remove(it)?.invoke() }
     } }
 
-    // ---------------- Android voices ----------------
+    // ---------------- Backup phone voice (fixed, not user-selectable) ----------------
 
-    /** Indian Hindi/English voices installed on the phone, likely-male ones first. */
-    fun indianVoices(): List<Voice> {
-        if (!ready) return emptyList()
-        val all = try { tts.voices?.toList() ?: emptyList() } catch (_: Exception) { emptyList() }
-        return all.filter { (it.locale.language == "hi" || it.locale.language == "en") && it.locale.country == "IN" }
-            .sortedWith(compareByDescending<Voice> { maleScore(it) }.thenBy { it.isNetworkConnectionRequired }.thenBy { it.name })
-    }
+    private val backupPitch = 0.72f
+    private val backupRate = 0.95f
 
     /** Heuristic: Google's Indian male voices are the x-hic/x-hid... style ids; also anything tagged "male". */
     private fun maleScore(v: Voice): Int {
@@ -89,21 +85,17 @@ class Speaker(private val ctx: Context, private val prefs: Prefs) : TextToSpeech
         if (v.features?.any { it.lowercase().contains("gender=male") || it.lowercase() == "male" } == true) s += 5
         if (listOf("hi-in-x-hie", "hi-in-x-hic", "en-in-x-enc", "en-in-x-end", "hi-in-x-hid").any { n.startsWith(it) }) s += 3
         if (v.locale.language == "hi") s += 1
+        if (!v.isNetworkConnectionRequired) s += 1
         return s
     }
 
     fun applyVoice(force: Boolean = false) {
-        if (!ready) return
-        val wanted = prefs.voiceName
-        if (!force && wanted == appliedVoice) return
-        val voices = indianVoices()
-        val v = voices.firstOrNull { it.name == wanted } ?: voices.firstOrNull()
-        if (v != null) {
-            tts.voice = v
-        } else {
-            tts.language = Locale("hi", "IN")
-        }
-        appliedVoice = wanted
+        if (!ready || (!force && appliedVoice != null)) return
+        val all = try { tts.voices?.toList() ?: emptyList() } catch (_: Exception) { emptyList() }
+        val v = all.filter { (it.locale.language == "hi" || it.locale.language == "en") && it.locale.country == "IN" }
+            .maxByOrNull { maleScore(it) }
+        if (v != null) tts.voice = v else tts.language = Locale("hi", "IN")
+        appliedVoice = v?.name ?: "hi-IN"
     }
 
     // ---------------- Speaking ----------------
@@ -127,23 +119,38 @@ class Speaker(private val ctx: Context, private val prefs: Prefs) : TextToSpeech
     private fun speakAndroid(text: String, emotion: Emotion, onDone: () -> Unit) {
         if (!ready) { speaking = false; main.post(onDone); return }
         applyVoice()
-        tts.setPitch((prefs.voicePitch * emotion.pitch).coerceIn(0.4f, 2f))
-        tts.setSpeechRate((prefs.voiceRate * emotion.rate).coerceIn(0.5f, 2f))
+        tts.setPitch((backupPitch * emotion.pitch).coerceIn(0.4f, 2f))
+        tts.setSpeechRate((backupRate * emotion.rate).coerceIn(0.5f, 2f))
         val id = "u" + System.nanoTime()
         pendingDone[id] = onDone
         speaking = true
         tts.speak(text, TextToSpeech.QUEUE_FLUSH, Bundle(), id)
     }
 
-    /** Ultron's voice from the backend. Emotion changes the delivery. */
+    /**
+     * Ultron's voice from the backend. Emotion changes the delivery. Short, common lines ("Haan Boss, boliye?",
+     * "Ho gaya") are kept on the phone so they play instantly and don't use up the ElevenLabs limit again.
+     */
     private fun backendVoice(text: String, emotion: Emotion): File {
+        val cacheable = text.length <= 80
+        val dir = File(ctx.cacheDir, "voice").apply { mkdirs() }
+        val key = java.security.MessageDigest.getInstance("SHA-1")
+            .digest("${Backend.url}|${emotion.name}|${text.trim().lowercase()}".toByteArray())
+            .joinToString("") { "%02x".format(it) }
+        val cached = File(dir, "$key.mp3")
+        if (cacheable && cached.length() > 0) { cached.setLastModified(System.currentTimeMillis()); return cached }
+
         val body = JSONObject().put("text", text).put("stability", emotion.stability).put("style", emotion.style)
         val con = Backend.post("/tts", body.toString(), readTimeoutMs = 20_000)
         try {
             if (con.responseCode != 200) throw RuntimeException("voice ${con.responseCode}")
-            val out = File(ctx.cacheDir, "say.mp3")
+            val out = if (cacheable) File(dir, "$key.tmp") else File(ctx.cacheDir, "say.mp3")
             con.inputStream.use { i -> out.outputStream().use { o -> i.copyTo(o) } }
-            return out
+            if (!cacheable) return out
+            out.renameTo(cached)
+            // keep the 300 most recently used lines
+            dir.listFiles { f -> f.name.endsWith(".mp3") }?.sortedByDescending { it.lastModified() }?.drop(300)?.forEach { it.delete() }
+            return cached
         } finally { con.disconnect() }
     }
 
@@ -168,16 +175,6 @@ class Speaker(private val ctx: Context, private val prefs: Prefs) : TextToSpeech
         } catch (e: Exception) {
             speaking = false; onDone()
         }
-    }
-
-    fun preview(voiceName: String) {
-        if (!ready) return
-        stop()
-        val v = indianVoices().firstOrNull { it.name == voiceName } ?: return
-        tts.voice = v
-        appliedVoice = null // re-apply the saved one next time
-        tts.setPitch(prefs.voicePitch); tts.setSpeechRate(prefs.voiceRate)
-        tts.speak("Namaste, main Ultron hoon. Aapka har hukum mere liye zaroori hai.", TextToSpeech.QUEUE_FLUSH, Bundle(), "preview")
     }
 
     fun stop() {

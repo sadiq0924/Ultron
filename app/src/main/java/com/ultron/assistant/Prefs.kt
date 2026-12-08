@@ -33,20 +33,6 @@ class Prefs(ctx: Context) {
         get() = str("speech_lang", "en-IN")
         set(v) = put("speech_lang", v.trim().ifEmpty { "en-IN" })
 
-    /** Name of the chosen Android TTS voice ("" = auto-pick a male voice). */
-    var voiceName: String
-        get() = str("voice_name", "")
-        set(v) = put("voice_name", v)
-
-    /** Base pitch – lower = heavier voice. */
-    var voicePitch: Float
-        get() = sp.getFloat("voice_pitch", 0.72f)
-        set(v) = sp.edit().putFloat("voice_pitch", v).apply()
-
-    var voiceRate: Float
-        get() = sp.getFloat("voice_rate", 0.95f)
-        set(v) = sp.edit().putFloat("voice_rate", v).apply()
-
     /** Ultron only reacts to speech that contains its name (no custom wake word, no switching it off). */
     val wakeWord: String get() = "ultron"
     val wakeWordRequired: Boolean get() = true

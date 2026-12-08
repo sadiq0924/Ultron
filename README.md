@@ -3,6 +3,13 @@
 Poori tarah voice se chalne wala assistant. Hindi / Hinglish / English samajhta hai, emotion ke saath bolta hai,
 aur phone par kaam karta hai.
 
+## v5.1
+- **Sabke liye ek hi awaaz**: Ultron hamesha aapki chuni hui ElevenLabs awaaz (Krishna, `AA997oQKgoifSmUaeVCr`) mein bolta hai.
+  App se awaaz chunne, pitch aur speed ke saare options hata diye. Settings mein sirf "▶ Ultron ki awaaz suno".
+- Chhote, baar-baar aane wale jawab ("Haan Boss, boliye?", "Ho gaya") phone pe save ho jaate hain: turant bajte hain aur
+  ElevenLabs ki limit dobara kharch nahi hoti.
+- Internet/server na ho ya ElevenLabs ki limit khatam ho jaaye, tabhi ek fixed mard ki phone awaaz bolti hai (taaki Ultron chup na ho).
+
 ## v5 mein naya
 - **Sahi sunna (Whisper)**: phone khud pehchanta hai ki aap kab bol rahe ho (bina beep, mic hamesha on), aur sirf wahi
   hissa server ko bhejta hai jahan Groq Whisper use text banata hai. "Ultron", Hinglish, English shabd aur app ke naam
@@ -39,7 +46,6 @@ aur phone par kaam karta hai.
 - **Naya HUD interface**: purple DNA helix + gol circles. Ultron bolta hai to core hilta/chamakta hai, sunta hai to aapki awaaz pe react karta hai, sochta hai to rings tez ghoomti hain, chup ho to dheere-dheere saans leta rehta hai.
 - **Profile button**: naam, Ultron aapko kya bulaye, apne baare mein, aur baat karne ka lehja. Ultron isi andaaz mein baat karta hai.
 - **Bina beep, bina on/off**: offline Hindi engine mic ko lagataar sunta rehta hai.
-- **Mard ki bhaari awaaz**: Settings → Awaaz chuno + Pitch slider. Ya apni cloned awaaz (ElevenLabs).
 - **API key ka setting hata diya**: keys build ke andar hi hoti hain.
 - **Poora phone control**: neeche list dekho.
 
@@ -81,9 +87,7 @@ aur phone par kaam karta hai.
 Ultron har jawab mein emotion chunta hai (happy, excited, caring, sad, serious, funny…) aur awaaz ki pitch/speed usi hisaab se badalti hai.
 
 ## Settings
-- **Awaaz chuno**: phone mein jitni Hindi/Indian awaaz hain unki list — tap karke suno, mard wali chuno.
-- **Pitch** slider: left = bhaari awaaz. **Speed** slider.
-- **Ultron ki apni awaaz**: backend mein ElevenLabs key ho to apne aap. Warna phone ki awaaz (neeche chuno).
+- **Awaaz**: sabke liye ek hi (Ultron ki ElevenLabs awaaz). Koi option nahi.
 - **Sunna**: Offline (bina beep, hamesha on) ya Google (zyada accurate, internet).
 - **Message confirm** aur **call/message announce** on/off.
 
@@ -129,6 +133,6 @@ Code: `app/src/main/java/com/ultron/assistant/`
 - `PhoneActions.kt` – call, SMS/WhatsApp, apps, alarm, torch, volume, brightness, wifi/bluetooth, camera…
 - `UltronAccessibilityService.kt` – swipe, like, back/home, typing, WhatsApp Send
 - `Stt.kt` – offline Vosk (lagataar, bina beep) + Google recognizer
-- `Speaker.kt` – backend wali awaaz, warna male/bhaari Android awaaz, emotion ke saath
+- `Speaker.kt` – Ultron ki ek fixed awaaz (backend/ElevenLabs), chhote jawab cache, emergency mein fixed phone awaaz
 - `UltronHudView.kt` – animated HUD (DNA helix, rings)
 - `UltronNotificationListener.kt` – call/message announce, notifications padhna
