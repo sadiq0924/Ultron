@@ -15,26 +15,31 @@ import kotlin.math.sqrt
 
 /**
  * Finds where speech starts and ends in a stream of 20 ms frames, using loudness against an adaptive
- * noise floor. Pure Kotlin so it can be unit tested.
+ * noise floor. A finished sentence is kept only if enough of it has a human voice's pitch, so knocks, claps,
+ * fans, hiss and traffic are never sent to be "understood". Pure Kotlin so it can be unit tested.
  */
 class Vad(
     private val startFrames: Int = 4,      // 80 ms of loud audio starts an utterance
     private val hangFrames: Int = 45,      // 900 ms of quiet ends it (room for "Ultron … Instagram kholo")
     private val preRollFrames: Int = 15,   // keep 300 ms before the start so the first syllable isn't cut
     private val maxFrames: Int = 750,      // 15 s at most per utterance
-    private val minSpeechFrames: Int = 15  // under 300 ms of voice is a click/cough, not a command
+    private val minSpeechFrames: Int = 15, // under 300 ms of voice is a click/cough, not a command
+    private val minVoicedFrames: Int = 8,  // at least 160 ms with a voice-like pitch …
+    private val minVoicedShare: Double = 0.2 // … and a fifth of the loud part (a fan or hiss is far below this)
 ) {
     private var floor = 250.0
     private var loudRun = 0
     private var quietRun = 0
     private var speechFrames = 0
+    private var voicedFrames = 0
+    private var startVoiced = 0
     private val pre = ArrayDeque<ShortArray>()
     private val cur = ArrayList<ShortArray>()
     var inSpeech = false
         private set
 
     fun reset() {
-        loudRun = 0; quietRun = 0; speechFrames = 0; inSpeech = false
+        loudRun = 0; quietRun = 0; speechFrames = 0; voicedFrames = 0; startVoiced = 0; inSpeech = false
         pre.clear(); cur.clear()
     }
 
@@ -43,29 +48,50 @@ class Vad(
         val rms = rms(frame)
         if (!inSpeech) {
             pre.addLast(frame); while (pre.size > preRollFrames) pre.removeFirst()
-            if (rms > maxOf(floor * 3.0, 450.0)) loudRun++ else {
-                loudRun = 0
+            if (rms > maxOf(floor * 3.0, 450.0)) { loudRun++; if (voiced(frame)) startVoiced++ } else {
+                loudRun = 0; startVoiced = 0
                 // Learn the room's background noise only while nobody is talking
                 floor = (0.97 * floor + 0.03 * rms).coerceIn(60.0, 4000.0)
             }
             if (loudRun >= startFrames) {
-                inSpeech = true; quietRun = 0; speechFrames = loudRun
+                inSpeech = true; quietRun = 0; speechFrames = loudRun; voicedFrames = startVoiced
                 cur.clear(); cur.addAll(pre); pre.clear()
             }
             return null
         }
         cur.add(frame)
-        if (rms > maxOf(floor * 2.0, 320.0)) { quietRun = 0; speechFrames++ } else quietRun++
+        if (rms > maxOf(floor * 2.0, 320.0)) { quietRun = 0; speechFrames++; if (voiced(frame)) voicedFrames++ } else quietRun++
         if (quietRun >= hangFrames || cur.size >= maxFrames) {
-            val enough = speechFrames >= minSpeechFrames
+            val enough = speechFrames >= minSpeechFrames &&
+                voicedFrames >= minVoicedFrames && voicedFrames >= minVoicedShare * speechFrames
             val out = if (enough) concat(cur) else null
-            inSpeech = false; loudRun = 0; quietRun = 0; speechFrames = 0; cur.clear()
+            inSpeech = false; loudRun = 0; startVoiced = 0; quietRun = 0; speechFrames = 0; voicedFrames = 0; cur.clear()
             return out
         }
         return null
     }
 
     companion object {
+        /**
+         * True if the frame repeats itself like a voice does: the best normalised autocorrelation for a pitch
+         * between 80 and 400 Hz (lag 40–200 samples at 16 kHz) is high. Noise, hiss and knocks score low.
+         */
+        fun voiced(f: ShortArray, threshold: Double = 0.6): Boolean {
+            val n = f.size
+            if (n < 240) return false
+            var mean = 0.0
+            for (v in f) mean += v
+            mean /= n
+            val x = DoubleArray(n) { f[it] - mean }
+            val maxLag = minOf(200, n - 80)
+            for (lag in 40..maxLag) {
+                var c = 0.0; var ea = 0.0; var eb = 0.0
+                for (i in 0 until n - lag) { val a = x[i]; val b = x[i + lag]; c += a * b; ea += a * a; eb += b * b }
+                if (ea > 0 && eb > 0 && c / sqrt(ea * eb) > threshold) return true
+            }
+            return false
+        }
+
         fun rms(f: ShortArray): Double {
             var s = 0.0
             for (v in f) s += v * v.toDouble()

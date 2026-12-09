@@ -3,6 +3,17 @@
 Poori tarah voice se chalne wala assistant. Hindi / Hinglish / English samajhta hai, emotion ke saath bolta hai,
 aur phone par kaam karta hai.
 
+## v5.3 — shor sun ke nahi bolta
+- **Bina "Ultron" bole kuch nahi**: pehle pankhe, hiss, music ya khatkhat ki awaaz par server galti se
+  "Ultron, Instagram kholo" likh deta tha (Whisper ko diya example sentence hi likh deta tha), aur Ultron khud bol padta tha.
+  Ab server ko koi example nahi diya jaata, aur kam-bharose wala text phenk diya jaata hai. Test: pankha, hiss, white noise,
+  music, khatkhat, ulti awaaz, bheed — kisi mein "Ultron" nahi aaya; asli "Ultron" 4/4 pakda (shor ke saath bhi).
+- **Sirf insaani awaaz server tak**: phone ab dekhta hai ki aawaz mein gale ki awaaz (pitch) hai ya nahi. Khatkhat, taali,
+  pankha, hiss, traffic bheje hi nahi jaate.
+- **Naam ki pakki pehchaan**: sirf "Ultron" (aur Altron, उल्ट्रॉन jaise iske roop) se jaagta hai. "Ultra HD", "button",
+  "Alton", "patron" jaise shabd ab nahi jagaate.
+- App ka icon ab Ultron ki photo hai, har launcher shape mein fit (v5.2).
+
 ## v5.1
 - **Sabke liye ek hi awaaz**: Ultron hamesha aapki chuni hui ElevenLabs awaaz (Krishna, `AA997oQKgoifSmUaeVCr`) mein bolta hai.
   App se awaaz chunne, pitch aur speed ke saare options hata diye. Settings mein sirf "▶ Ultron ki awaaz suno".

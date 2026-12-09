@@ -233,35 +233,11 @@ object UltronCore {
 
     // ======================= Understanding =======================
 
-    private fun wakeVariants(): List<String> {
-        val w = TextNorm.norm(prefs.wakeWord)
-        // Spellings the recognisers produce for "Ultron" (Devanagari is transliterated first). Plain "ultra" is left
-        // out on purpose so phrases like "ultra HD" don't wake it.
-        return if (w == "ultron") listOf("ultron", "altron", "ultran", "altran", "ultaron", "altaron", "alton", "ultroon")
-        else listOf(w)
-    }
-
     /**
-     * Finds the wake word anywhere in the sentence and returns the command without it, or null if "Ultron" wasn't said.
-     * "Ultron, Instagram kholo" and "Instagram kholo Ultron" both give "Instagram kholo".
+     * Finds "Ultron" anywhere in the sentence and returns the command without it, "" if only the name was said,
+     * or null if "Ultron" wasn't said. "Ultron, Instagram kholo" and "Instagram kholo Ultron" both give "Instagram kholo".
      */
-    private fun afterWakeWord(raw: String): String? {
-        val tokens = raw.trim().split(Regex("\\s+"))
-        val variants = wakeVariants()
-        for (i in tokens.indices) {
-            for (len in 1..2) {
-                if (i + len > tokens.size) continue
-                val cand = TextNorm.norm(tokens.subList(i, i + len).joinToString(""))
-                if (cand.length < 4) continue
-                if (variants.any { TextNorm.similarity(cand, it) >= 0.78 }) {
-                    val after = tokens.drop(i + len).joinToString(" ").trim().trimStart(',', '.', '!', '?').trim()
-                    val before = tokens.take(i).joinToString(" ").trim().trimEnd(',', '.', '!', '?').trim()
-                    return after.ifEmpty { before }
-                }
-            }
-        }
-        return null
-    }
+    private fun afterWakeWord(raw: String): String? = WakeWord.find(raw)
 
     /** Nobody answered Ultron's question: drop it so later speech without "Ultron" is ignored again. */
     private val expirePending = Runnable {

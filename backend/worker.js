@@ -126,10 +126,12 @@ async function tts(body, env) {
   return new Response(r.body, { headers: { "content-type": "audio/mpeg" } });
 }
 
-// Words Whisper should expect; also nudges it to write Hinglish in Roman letters.
-const STT_PROMPT = "Ultron, Instagram kholo. Ultron, Rahul ko call lagao. Ultron, WhatsApp pe message bhejo. Torch on karo, agli reel.";
-// Things Whisper sometimes "hears" in silence or noise.
-const HALLUCINATIONS = /^(thank you|thanks for watching|subscribe|subtitles by|you|bye|\.|धन्यवाद|शुक्रिया)[.!]*$/i;
+// No prompt on purpose: with a prompt like "Ultron, Instagram kholo", Whisper writes that very sentence when it
+// hears only a fan, hiss or music, and Ultron would wake up and act on its own.
+// Things Whisper writes for noise, breathing or silence.
+const HALLUCINATIONS = /^(thank you|thanks for watching|subscribe|subtitles by|you|bye|so|oh|uh|um|hmm+|ah|i'm sorry|\.+|धन्यवाद|शुक्रिया)[.!?]*$/i;
+// "Ultron" written in Devanagari (उल्ट्रॉन, अल्ट्रोन, उल्त्रोन …) -> "Ultron", so the app always finds its name.
+const ULTRON_DEVANAGARI = /[उअ]ल्?[टतठ]्?र[ॉोौ]?न/g;
 
 async function stt(request, env) {
   if (!env.GROQ_API_KEY) return json({ error: "brain_not_configured" }, 503);
@@ -142,7 +144,6 @@ async function stt(request, env) {
     const form = new FormData();
     form.append("file", new Blob([audio], { type: "audio/wav" }), "speech.wav");
     form.append("model", model);
-    form.append("prompt", STT_PROMPT);
     form.append("temperature", "0");
     form.append("response_format", "verbose_json");
     const r = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
@@ -153,12 +154,12 @@ async function stt(request, env) {
     if (r.ok) {
       const d = await r.json();
       const segs = Array.isArray(d.segments) ? d.segments : null;
-      // Drop pieces that are probably not speech at all.
+      // Drop pieces that are probably not speech at all (Whisper is unsure, or it says "no speech").
       let text = segs
-        ? segs.filter((s) => !(s.no_speech_prob > 0.6 && s.avg_logprob < -0.7)).map((s) => s.text).join(" ")
+        ? segs.filter((s) => !(s.no_speech_prob > 0.5 || s.avg_logprob < -1.0 || s.compression_ratio > 2.4)).map((s) => s.text).join(" ")
         : d.text || "";
-      text = text.replace(/\s+/g, " ").trim();
-      if (HALLUCINATIONS.test(text) || text === STT_PROMPT) text = "";
+      text = text.replace(ULTRON_DEVANAGARI, "Ultron").replace(/\s+/g, " ").trim();
+      if (HALLUCINATIONS.test(text)) text = "";
       return json({ text, model });
     }
     last = r.status;

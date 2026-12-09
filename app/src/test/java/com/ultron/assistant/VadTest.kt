@@ -41,6 +41,42 @@ class VadTest {
         assertEquals(1, run(audio).size)
     }
 
+    private fun loudNoise(ms: Int, amp: Int = 6000) = ShortArray(16 * ms) { (rnd.nextInt(-amp, amp)).toShort() }
+
+    @Test fun ignoresLoudNoiseWithoutVoice() {
+        // hiss / a fan switched on / a bag rustling: loud, but no voice in it
+        val audio = Vad.concat(listOf(noise(1500), loudNoise(1500), noise(1500)))
+        assertEquals(0, run(audio).size)
+    }
+
+    @Test fun ignoresKnocksAndClaps() {
+        val knock = ShortArray(16 * 90) { i -> (rnd.nextInt(-14000, 14000) * kotlin.math.exp(-i / 200.0)).toInt().toShort() }
+        val parts = ArrayList<ShortArray>(); parts.add(noise(1000))
+        repeat(6) { parts.add(knock); parts.add(noise(250)) }
+        parts.add(noise(1500))
+        assertEquals(0, run(Vad.concat(parts)).size)
+    }
+
+    @Test fun keepsVoiceInNoise() {
+        val v = voice(1500, 7000.0); val n = loudNoise(1500, 2500)
+        val mixed = ShortArray(v.size) { (v[it] + n[it]).coerceIn(-32000, 32000).toShort() }
+        assertEquals(1, run(Vad.concat(listOf(noise(1500), mixed, noise(1500)))).size)
+    }
+
+    /** Real recordings, when present: ULTRON_CLIPS=dir with pos_*.wav (must pass) and n_*.wav noise (must not). */
+    @Test fun realClips() {
+        val dir = System.getenv("ULTRON_CLIPS")?.let { java.io.File(it) } ?: return
+        dir.listFiles { f -> f.name.endsWith(".wav") }!!.sortedBy { it.name }.forEach { f ->
+            val b = f.readBytes()
+            val pcm = ShortArray((b.size - 44) / 2) { ((b[44 + 2 * it].toInt() and 0xff) or (b[45 + 2 * it].toInt() shl 8)).toShort() }
+            val got = run(Vad.concat(listOf(noise(1000), pcm, noise(1500)))).size
+            println("${f.name}: $got")
+            if (f.name.startsWith("pos_")) assertEquals(f.name, 1, got)
+            if (f.name.startsWith("n_white") || f.name.startsWith("n_hiss") || f.name.startsWith("n_knocks") || f.name.startsWith("n_fan"))
+                assertEquals(f.name, 0, got)
+        }
+    }
+
     @Test fun wavHeader() {
         val w = Vad.wav(ShortArray(1600))
         assertEquals(44 + 3200, w.size)
