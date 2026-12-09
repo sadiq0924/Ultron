@@ -71,8 +71,8 @@ class VadTest {
             val pcm = ShortArray((b.size - 44) / 2) { ((b[44 + 2 * it].toInt() and 0xff) or (b[45 + 2 * it].toInt() shl 8)).toShort() }
             val got = run(Vad.concat(listOf(noise(1000), pcm, noise(1500)))).size
             println("${f.name}: $got")
-            if (f.name.startsWith("pos_")) assertEquals(f.name, 1, got)
-            if (f.name.startsWith("n_white") || f.name.startsWith("n_hiss") || f.name.startsWith("n_knocks") || f.name.startsWith("n_fan"))
+            if (f.name.startsWith("pos_") || f.name.startsWith("v")) assertEquals(f.name, 1, got)
+            if (f.name.startsWith("n_white") || f.name.startsWith("n_hiss") || f.name.startsWith("n_knocks"))
                 assertEquals(f.name, 0, got)
         }
     }

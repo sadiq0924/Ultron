@@ -270,7 +270,12 @@ object UltronCore {
             val rest = afterWakeWord(text)
             if (rest == null) {
                 if (autoScrollSec > 0 && isStop(norm(text), text)) { stopAutoScroll(); silentDone("Auto-scroll band") }
-                else idleStatus()
+                else {
+                    // Show what was heard, so it's clear Ultron is listening and just waits for its name.
+                    val note = "Suna: \"${text.take(60)}\" — pehle 'Ultron' boliye"
+                    status(note)
+                    main.postDelayed({ if (!busy && !speaker.speaking && pending == Pending.NONE && lastStatus == note) idleStatus() }, 4000)
+                }
                 return
             }
             if (rest.isEmpty()) {

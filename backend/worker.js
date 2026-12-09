@@ -170,7 +170,44 @@ async function tts(body, env) {
 // Things Whisper writes for noise, breathing or silence.
 const HALLUCINATIONS = /^(thank you|thanks for watching|subscribe|subtitles by|you|bye|so|oh|uh|um|hmm+|ah|i'm sorry|\.+|धन्यवाद|शुक्रिया)[.!?]*$/i;
 // "Ultron" written in Devanagari (उल्ट्रॉन, अल्ट्रोन, उल्त्रोन …) -> "Ultron", so the app always finds its name.
-const ULTRON_DEVANAGARI = /[उअ]ल्?[टतठ]्?र[ॉोौ]?न/g;
+const ULTRON_DEVANAGARI = /[उअऑ]?[पब]?[ुू]?ल्?[टतठ]्?र(?:ाउ|ाऊ|ॉ|ो|ौ|ा|ॅ)?न/g;
+// …and in Urdu letters (Whisper sometimes writes Hindi speech in Urdu script): الٹرون, الٹران, الترون
+const ULTRON_URDU = /ال[ٹت]ر[وا]?ن/g;
+const ARABIC_SCRIPT = /[\u0600-\u06FF]/;
+
+const WAKE = /\b(ultron|altron|ultran|altran|ultrone|alton)\b/i;
+
+async function commandPass(env, audio) {
+  try {
+    const r = await whisper(env, audio, env.STT_COMMAND_MODEL || "whisper-large-v3", "hi");
+    if (!r.ok) return null;
+    const d = await r.json();
+    let t = (d.text || "").replace(ULTRON_DEVANAGARI, "Ultron").replace(/\s+/g, " ").trim();
+    if (!t || HALLUCINATIONS.test(t)) return null;
+    if (WAKE.test(t)) return t;
+    // The name came out garbled ("अल्टर ऑन", "Oldron", "अल्ट्रा"): put it back.
+    const words = t.split(" ");
+    if (/^(अल|उल|ऑल|ओल|पुल|old|alt|ult|ol)/i.test(words[0])) words.shift();
+    const rest = words.join(" ").replace(/^[,.!?।\s]+/, "");
+    return rest ? `Ultron, ${rest}` : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+async function whisper(env, audio, model, language) {
+  const form = new FormData();
+  form.append("file", new Blob([audio], { type: "audio/wav" }), "speech.wav");
+  form.append("model", model);
+  form.append("temperature", "0");
+  form.append("response_format", "verbose_json");
+  if (language) form.append("language", language);
+  return fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
+    method: "POST",
+    headers: { authorization: `Bearer ${env.GROQ_API_KEY}` },
+    body: form,
+  });
+}
 
 async function stt(request, env) {
   if (!env.GROQ_API_KEY) return json({ error: "brain_not_configured" }, 503);
@@ -180,25 +217,29 @@ async function stt(request, env) {
   const models = (env.STT_MODELS || "whisper-large-v3-turbo,whisper-large-v3").split(",").map((m) => m.trim()).filter(Boolean);
   let last = null;
   for (const model of models) {
-    const form = new FormData();
-    form.append("file", new Blob([audio], { type: "audio/wav" }), "speech.wav");
-    form.append("model", model);
-    form.append("temperature", "0");
-    form.append("response_format", "verbose_json");
-    const r = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
-      method: "POST",
-      headers: { authorization: `Bearer ${env.GROQ_API_KEY}` },
-      body: form,
-    });
+    let r = await whisper(env, audio, model, null);
     if (r.ok) {
-      const d = await r.json();
+      let d = await r.json();
+      // Hindi speech written in Urdu letters can't be read by the app: ask again for Hindi (Devanagari).
+      if (ARABIC_SCRIPT.test(d.text || "")) {
+        const again = await whisper(env, audio, model, "hi");
+        if (again.ok) d = await again.json();
+      }
       const segs = Array.isArray(d.segments) ? d.segments : null;
-      // Drop pieces that are probably not speech at all (Whisper is unsure, or it says "no speech").
+      // Drop only pieces that are clearly not speech; ordinary Hinglish often has low-ish confidence.
       let text = segs
-        ? segs.filter((s) => !(s.no_speech_prob > 0.5 || s.avg_logprob < -1.0 || s.compression_ratio > 2.4)).map((s) => s.text).join(" ")
+        ? segs.filter((s) => !((s.no_speech_prob > 0.6 && s.avg_logprob < -0.7) || s.avg_logprob < -1.6 || s.compression_ratio > 2.6))
+            .map((s) => s.text).join(" ")
         : d.text || "";
-      text = text.replace(ULTRON_DEVANAGARI, "Ultron").replace(/\s+/g, " ").trim();
+      text = text.replace(ULTRON_DEVANAGARI, "Ultron").replace(ULTRON_URDU, "Ultron").replace(/\s+/g, " ").trim();
       if (HALLUCINATIONS.test(text)) text = "";
+      // "Ultron" was said together with a command: listen to the command again with the bigger model in Hindi,
+      // which gets Hinglish verbs right ("kholo", "call karo", "kar do") far more often. Only done after the name
+      // was heard, so noise can't make it up.
+      if (WAKE.test(text) && text.split(" ").length > 1) {
+        const better = await commandPass(env, audio);
+        if (better) return json({ text: better, model, pass: 2 });
+      }
       return json({ text, model });
     }
     last = r.status;

@@ -3,6 +3,17 @@
 Poori tarah voice se chalne wala assistant. Hindi / Hinglish / English samajhta hai, emotion ke saath bolta hai,
 aur phone par kaam karta hai.
 
+## v5.7 — command phir se achhe se sunta hai
+- v5.3 ke shor-filter bahut sakht the, isliye asli command bhi chhoot jaate the. Ab:
+  - Phone par awaaz ki had kam ki (door se / dheere bola bhi pakdta hai), insaani-awaaz wali jaanch dheeli ki
+    (sirf hiss, khatkhat, click rokta hai).
+  - Server par kam-bharose wala text phenkna lagbhag band (sirf saaf kachra hatata hai).
+  - "Ultron" ke aur roop: Alton, Ultrone, उल्ट्रान, उल्ट्राउन, पुल्ट्रान, Urdu lipi (الٹرون).
+  - **Do-kadam sunna**: pehle tez model pakka karta hai ki "Ultron" bola gaya (shor se ye kabhi nahi banta), phir bada
+    model Hindi mein poora command dobara sunta hai — "ममी को कॉल करो", "टॉर्च ऑन कर दो" jaise shabd sahi aate hain.
+  - Bina "Ultron" ke jo suna, wo screen par dikhta hai: `Suna: "…" — pehle 'Ultron' boliye`.
+- Test (5 alag awaazein; saaf, door se/dheere, pankhe ke shor mein): "Ultron" 30/30 pakda, shor/baat-cheet par 0/11 baar jaaga.
+
 ## v5.6 — speaker call aur creator
 - **Call seedha speaker par**: "Rahul ko call lagao" → call lagte hi speaker on (dialer ko speaker se shuru karne ko kehta hai,
   aur na ho to Accessibility call screen par Speaker button dabata hai; pehle se on ho to dobara nahi dabata). WhatsApp voice

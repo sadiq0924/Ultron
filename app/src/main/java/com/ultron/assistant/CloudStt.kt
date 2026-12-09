@@ -19,13 +19,13 @@ import kotlin.math.sqrt
  * fans, hiss and traffic are never sent to be "understood". Pure Kotlin so it can be unit tested.
  */
 class Vad(
-    private val startFrames: Int = 4,      // 80 ms of loud audio starts an utterance
+    private val startFrames: Int = 3,      // 60 ms of louder-than-the-room audio starts an utterance
     private val hangFrames: Int = 45,      // 900 ms of quiet ends it (room for "Ultron … Instagram kholo")
     private val preRollFrames: Int = 15,   // keep 300 ms before the start so the first syllable isn't cut
     private val maxFrames: Int = 750,      // 15 s at most per utterance
-    private val minSpeechFrames: Int = 15, // under 300 ms of voice is a click/cough, not a command
-    private val minVoicedFrames: Int = 8,  // at least 160 ms with a voice-like pitch …
-    private val minVoicedShare: Double = 0.2 // … and a fifth of the loud part (a fan or hiss is far below this)
+    private val minSpeechFrames: Int = 10, // under 200 ms of voice is a click/cough, not a command
+    private val minVoicedFrames: Int = 5,  // at least 100 ms with a voice-like pitch …
+    private val minVoicedShare: Double = 0.08 // … in a small part of it: only hiss, knocks and clicks have (almost) none
 ) {
     private var floor = 250.0
     private var loudRun = 0
@@ -48,7 +48,7 @@ class Vad(
         val rms = rms(frame)
         if (!inSpeech) {
             pre.addLast(frame); while (pre.size > preRollFrames) pre.removeFirst()
-            if (rms > maxOf(floor * 3.0, 450.0)) { loudRun++; if (voiced(frame)) startVoiced++ } else {
+            if (rms > maxOf(floor * 3.0, 220.0)) { loudRun++; if (voiced(frame)) startVoiced++ } else {
                 loudRun = 0; startVoiced = 0
                 // Learn the room's background noise only while nobody is talking
                 floor = (0.97 * floor + 0.03 * rms).coerceIn(60.0, 4000.0)
@@ -60,7 +60,7 @@ class Vad(
             return null
         }
         cur.add(frame)
-        if (rms > maxOf(floor * 2.0, 320.0)) { quietRun = 0; speechFrames++; if (voiced(frame)) voicedFrames++ } else quietRun++
+        if (rms > maxOf(floor * 2.0, 150.0)) { quietRun = 0; speechFrames++; if (voiced(frame)) voicedFrames++ } else quietRun++
         if (quietRun >= hangFrames || cur.size >= maxFrames) {
             val enough = speechFrames >= minSpeechFrames &&
                 voicedFrames >= minVoicedFrames && voicedFrames >= minVoicedShare * speechFrames
@@ -76,7 +76,7 @@ class Vad(
          * True if the frame repeats itself like a voice does: the best normalised autocorrelation for a pitch
          * between 80 and 400 Hz (lag 40–200 samples at 16 kHz) is high. Noise, hiss and knocks score low.
          */
-        fun voiced(f: ShortArray, threshold: Double = 0.6): Boolean {
+        fun voiced(f: ShortArray, threshold: Double = 0.5): Boolean {
             val n = f.size
             if (n < 240) return false
             var mean = 0.0

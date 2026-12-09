@@ -1,17 +1,19 @@
 package com.ultron.assistant
 
 /**
- * Decides whether "Ultron" was really said. Strict on purpose: only the name itself and the few spellings speech
- * recognisers produce for it count, so ordinary words ("ultra", "button", "alton", "patron") never wake Ultron.
+ * Decides whether "Ultron" was really said: the name, the spellings speech recognisers produce for it ("Altron",
+ * "Alton", "उल्ट्रान", Urdu letters) or one letter off. Ordinary words ("ultra", "button", "patron") don't count.
  * Pure Kotlin so it can be unit tested.
  */
 object WakeWord {
     // Spellings seen from Whisper/Vosk/Google, and the Devanagari forms after transliteration ("ultrona").
     private val exact = setOf(
         "ultron", "altron", "ultran", "altran", "ultaron", "altaron", "ultroon", "ultrone", "ultrona", "altrona",
-        "ultraun", "ulltron", "alltron"
+        "ultraun", "ulltron", "alltron", "alton", "altrun", "ultrun", "ultraan", "altraan", "oltron", "ultronn",
+        "ultrons", "altrone", "aultron", "alturon", "ulturon"
     )
-    private val devanagari = Regex("^[उअ]ल्?[टतठ]्?र[ॉोौ]?न[ाे]?$")
+    private val devanagari = Regex("^[उअऑ]?[पब]?[ुू]?ल्?[टतठ]्?र(?:ाउ|ाऊ|ॉ|ो|ौ|ा|ॅ)?न[ाे]?$")
+    private val urdu = Regex("^ال[ٹت]ر[وا]?ن$")
 
     /** Lowercase Latin letters only (Devanagari is handled separately, so no Android API is needed). */
     private fun latin(s: String) = s.lowercase().filter { it in 'a'..'z' }
@@ -19,8 +21,9 @@ object WakeWord {
     private fun isName(token: String): Boolean {
         val t = latin(token)
         if (t in exact) return true
-        // One wrong letter in a 6–7 letter spelling ("ultrin", "ultron" with a typo) is still the name…
-        if (t.length in 6..7 && t[0] in "ua" && t.contains('l') && (lev(t, "ultron") <= 1 || lev(t, "altron") <= 1)) return true
+        // One wrong letter ("ultrin", "altron", "ultrone") is still the name. "ultra" (2 letters off) is not.
+        if (t.length in 5..8 && t[0] in "uao" && t.contains('l') && t.contains('r') &&
+            (lev(t, "ultron") <= 1 || lev(t, "altron") <= 1)) return true
         return false
     }
 
@@ -33,7 +36,7 @@ object WakeWord {
         for (i in tokens.indices) {
             val clean = tokens[i].trim { !it.isLetterOrDigit() }
             var len = 0
-            if (isName(clean) || devanagari.matches(clean)) len = 1
+            if (isName(clean) || devanagari.matches(clean) || urdu.matches(clean)) len = 1
             // "Ul tron" / "Al-tron": two pieces that together spell exactly the name
             else if (i + 1 < tokens.size && latin(clean + tokens[i + 1]) in exact) len = 2
             if (len == 0) continue
