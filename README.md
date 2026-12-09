@@ -3,6 +3,14 @@
 Poori tarah voice se chalne wala assistant. Hindi / Hinglish / English samajhta hai, emotion ke saath bolta hai,
 aur phone par kaam karta hai.
 
+## v5.6 — speaker call aur creator
+- **Call seedha speaker par**: "Rahul ko call lagao" → call lagte hi speaker on (dialer ko speaker se shuru karne ko kehta hai,
+  aur na ho to Accessibility call screen par Speaker button dabata hai; pehle se on ho to dobara nahi dabata). WhatsApp voice
+  call aur Ultron se uthayi gayi call ("haan, utha lo") bhi speaker par.
+- **Ultron ko kisne banaya**: koi bhi poochhe — "Mujhe Sadiq Khan ne banaya hai, Garhwa, Jharkhand se. Unka YouTube channel
+  hai Blacky Series Chill" (Instagram: sadiq_khan0921). Ye jaankari server par hai (`CREATOR_INFO`), badalne ke liye naya APK nahi chahiye.
+  "Sadiq kaun hai?" poochhne par London ke mayor nahi, apne creator ke baare mein batata hai.
+
 ## v5.5 — dil se baat
 - **Asli emotion wali awaaz**: baat-cheet ke jawab ab ElevenLabs ke expressive model (eleven_v3) se bolte hain — khushi mein
   sach mein khush, dukh mein dheemi aur narm awaaz, aur zarurat ho to hasna [laughs], muskurana [chuckles], aah [sighs],

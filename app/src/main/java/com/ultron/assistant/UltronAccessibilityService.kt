@@ -252,6 +252,49 @@ class UltronAccessibilityService : AccessibilityService() {
     }
 
     /** Taps the first label it can find, then (optionally) a confirmation label. */
+    private val speakerWords = listOf("speaker", "loudspeaker", "स्पीकर", "लाउडस्पीकर")
+
+    /**
+     * Turns the call's speaker on from the call screen (phone dialer or WhatsApp), retrying while the screen opens.
+     * Never taps a speaker button that is already on, so it can't switch the speaker off.
+     */
+    fun speakerOnSoon(maxTries: Int = 15, attempt: Int = 0) {
+        main.postDelayed({
+            val done = try { speakerOn() } catch (_: Exception) { false }
+            if (!done && attempt + 1 < maxTries) speakerOnSoon(maxTries, attempt + 1)
+        }, if (attempt == 0) 1500L else 700L)
+    }
+
+    private val endCallWords = listOf("end call", "hang up", "end", "decline", "कॉल समाप्त", "कॉल काट", "समाप्त")
+
+    private fun label(n: AccessibilityNodeInfo) =
+        listOfNotNull(n.text, n.contentDescription).joinToString(" ").trim().lowercase()
+
+    /** True when the speaker is now on (or was already). Works only on a call screen (one with an end-call button). */
+    private fun speakerOn(): Boolean {
+        val roots = buildList {
+            rootInActiveWindow?.let { add(it) }
+            try { windows?.forEach { w -> w.root?.let { add(it) } } } catch (_: Exception) {}
+        }
+        for (root in roots) {
+            val onCallScreen = findNode(root) { n -> label(n).let { l -> l.length <= 30 && endCallWords.any { l == it || l.startsWith(it) } } } != null
+            if (!onCallScreen) continue
+            val node = findNode(root) { n ->
+                val l = label(n)
+                n.isVisibleToUser && l.length in 1..30 && speakerWords.any { l.contains(it) }
+            } ?: continue
+            val target = clickableParent(node) ?: node
+            val states = if (android.os.Build.VERSION.SDK_INT >= 30) listOfNotNull(node.stateDescription, target.stateDescription) else emptyList()
+            val desc = (listOfNotNull(node.contentDescription, target.contentDescription) + states).joinToString(" ").lowercase()
+            val alreadyOn = (target.isCheckable && target.isChecked) || (node.isCheckable && node.isChecked) ||
+                node.isSelected || target.isSelected || desc.contains("speaker on") || desc.contains(" on,") || desc.endsWith(" on") ||
+                desc.contains("चालू")
+            if (alreadyOn) return true
+            return target.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        }
+        return false
+    }
+
     fun tapLabelsSoon(labels: List<String>, confirm: List<String> = emptyList(), attempt: Int = 0) {
         main.postDelayed({
             if (labels.any { clickText(it) }) {

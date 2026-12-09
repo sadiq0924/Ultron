@@ -47,9 +47,24 @@ export default {
   },
 };
 
+// Who made Ultron. Kept on the server so it can be changed (env CREATOR_INFO) without a new APK.
+const CREATOR_INFO = `About your maker: you, Ultron, were created by Sadiq Khan from Garhwa, Jharkhand, India. He runs the YouTube
+channel "Blacky Series Chill" (BLACKYSERIESCHILL) and is on Instagram as sadiq_khan0921.
+Whenever anyone asks who made, built, created or owns you (kisne banaya, tumhara malik/owner kaun hai), say it proudly
+in your own words, e.g. "Mujhe Sadiq Khan ne banaya hai, Garhwa, Jharkhand se. Unka YouTube channel hai Blacky Series Chill."
+When someone asks about "Sadiq Khan", "Sadiq", "Blacky Series Chill" or "tumhare creator/owner" (kaun hai, ke baare mein
+batao) and does not clearly mean someone else (like "London ke mayor"), they mean your maker: answer only from this
+note, warmly and with respect, and do NOT search the web. Example: "Sadiq kaun hai?" -> "Sadiq Khan mere creator hain!
+Garhwa, Jharkhand se hain, YouTube pe Blacky Series Chill channel chalate hain, aur Instagram pe sadiq_khan0921." The internet
+mostly shows other, famous people named Sadiq Khan (like the Mayor of London), who are not him.`;
+
 async function chat(body, env) {
   if (!env.GROQ_API_KEY) return json({ error: "brain_not_configured" }, 503);
-  const messages = Array.isArray(body.messages) ? body.messages : [];
+  const messages = Array.isArray(body.messages) ? body.messages.slice() : [];
+  const creator = env.CREATOR_INFO || CREATOR_INFO;
+  if (messages[0] && messages[0].role === "system" && typeof messages[0].content === "string") {
+    messages[0] = { ...messages[0], content: `${messages[0].content}\n${creator}` };
+  } else messages.unshift({ role: "system", content: creator });
   const tools = Array.isArray(body.tools) ? body.tools : [];
   if (messages.length === 0) return json({ error: "no_messages" }, 400);
 

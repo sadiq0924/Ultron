@@ -790,10 +790,12 @@ object UltronCore {
         main.removeCallbacks(repeatCall); quietRing(false)
         if (callerIsWhatsApp) {
             UltronAccessibilityService.instance?.tapLabelsSoon(listOf("Answer", "Accept", "उत्तर दें", "स्वीकार करें"))
+            UltronAccessibilityService.instance?.speakerOnSoon() // answered hands-free, so talk on speaker
             status("Call utha raha hoon"); return
         }
         val res = actions.answerCall()
-        if (!res.startsWith("OK")) speak("[sad] Call nahi utha paaya, khud utha lijiye.") else status("Call utha liya")
+        if (!res.startsWith("OK")) speak("[sad] Call nahi utha paaya, khud utha lijiye.")
+        else { status("Call utha liya"); UltronAccessibilityService.instance?.speakerOnSoon() }
     }
 
     private fun rejectIncoming() {

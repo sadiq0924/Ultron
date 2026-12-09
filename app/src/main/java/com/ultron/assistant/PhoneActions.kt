@@ -97,6 +97,7 @@ class PhoneActions(private val ctx: Context, private val prefs: Prefs) {
 
     // ---------------- Calls & messages ----------------
 
+    @android.annotation.SuppressLint("MissingPermission") // CALL_PHONE is checked just below
     fun call(target: String): String {
         val (name, number) = resolveNumber(target)
             ?: return "NOT_FOUND: '$target' naam ka contact nahi mila"
@@ -104,8 +105,18 @@ class PhoneActions(private val ctx: Context, private val prefs: Prefs) {
             launch(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(number))))
             return "OK: dialer khola $name ke liye (call permission nahi hai, green button dabana hoga)"
         }
-        return if (launch(Intent(Intent.ACTION_CALL, Uri.parse("tel:" + Uri.encode(number)))))
-            "OK: calling $name ($number)" else "ERROR: call nahi lag paayi"
+        val uri = Uri.parse("tel:" + Uri.encode(number))
+        // Ask the dialer to start on speaker (hands-free), and also press Speaker on the call screen if it didn't.
+        val placed = try {
+            val extras = android.os.Bundle().apply { putBoolean(TelecomManager.EXTRA_START_CALL_WITH_SPEAKERPHONE, true) }
+            (ctx.getSystemService(Context.TELECOM_SERVICE) as TelecomManager).placeCall(uri, extras)
+            true
+        } catch (e: Exception) {
+            launch(Intent(Intent.ACTION_CALL, uri).putExtra(TelecomManager.EXTRA_START_CALL_WITH_SPEAKERPHONE, true))
+        }
+        if (!placed) return "ERROR: call nahi lag paayi"
+        UltronAccessibilityService.instance?.speakerOnSoon()
+        return "OK: calling $name ($number) on speaker"
     }
 
     private fun waNumber(number: String): String {
@@ -484,6 +495,7 @@ class PhoneActions(private val ctx: Context, private val prefs: Prefs) {
         val ok = launch(Intent(Intent.ACTION_VIEW, Uri.parse("https://api.whatsapp.com/send?phone=${waNumberPublic(number)}")).setPackage(pkg))
         val acc = UltronAccessibilityService.instance ?: return "OK: chat opened – accessibility off, user must tap call"
         if (ok) acc.tapLabelsSoon(if (video) listOf("Video call", "वीडियो कॉल") else listOf("Voice call", "Audio call", "वॉइस कॉल"), listOf("Call", "कॉल करें"))
+        if (ok && !video) acc.speakerOnSoon(maxTries = 22) // the call screen opens a few seconds later
         return if (ok) "OK: WhatsApp ${if (video) "video" else "voice"} call to $name" else "ERROR"
     }
 
