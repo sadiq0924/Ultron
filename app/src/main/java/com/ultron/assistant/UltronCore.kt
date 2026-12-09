@@ -715,17 +715,78 @@ object UltronCore {
 
     // ======================= Incoming calls & messages =======================
 
-    fun onIncomingCall(name: String, whatsApp: Boolean) {
-        if (!initialized || !prefs.announce || !(continuous || activityVisible)) return
+    private var savedRingVolume = -1
+    private var callRepeats = 0
+
+    /** The ringtone is turned down while Ultron says who is calling, so the name can be heard. */
+    private fun quietRing(on: Boolean) {
+        val am = app.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
+        try {
+            if (on) {
+                if (savedRingVolume >= 0) return
+                val cur = am.getStreamVolume(android.media.AudioManager.STREAM_RING)
+                if (cur <= 1) return
+                savedRingVolume = cur
+                am.setStreamVolume(android.media.AudioManager.STREAM_RING, maxOf(1, cur / 4), 0)
+            } else if (savedRingVolume >= 0) {
+                am.setStreamVolume(android.media.AudioManager.STREAM_RING, savedRingVolume, 0)
+                savedRingVolume = -1
+            }
+        } catch (_: Exception) { savedRingVolume = -1 }
+    }
+
+    private val repeatCall = Runnable {
+        if (pending == Pending.CALL_ANSWER && callRepeats < 2) sayIncoming()
+    }
+    private var callerName = ""
+
+    private fun sayIncoming() {
+        callRepeats++
+        quietRing(true)
+        speak("[excited] $callerName ka ${if (callerIsWhatsApp) "WhatsApp " else ""}call aa raha hai. Uthaun?") {
+            quietRing(false)
+            // say it once more if nobody answered (the ringtone may have drowned it)
+            if (pending == Pending.CALL_ANSWER) { main.removeCallbacks(repeatCall); main.postDelayed(repeatCall, 7000) }
+        }
+    }
+
+    /**
+     * A call is ringing. [fromPhone] = seen by the phone system (SIM calls); otherwise from the dialer/WhatsApp
+     * notification. SIM calls are taken from the phone system when it's allowed, so they aren't announced twice.
+     */
+    fun onIncomingCall(name: String, whatsApp: Boolean, fromPhone: Boolean = false) {
+        if (!initialized || !prefs.announce) return
+        if (!fromPhone && !whatsApp && CallWatcher.canWatch(app)) return
         if (pending == Pending.CALL_ANSWER) return
+        // A ringing call matters more than whatever Ultron was doing.
+        if (speaker.speaking) speaker.stop()
+        main.removeCallbacks(expirePending); main.removeCallbacks(finishDictation); dictation.clear()
         callerIsWhatsApp = whatsApp
+        callerName = name
+        callRepeats = 0
         pending = Pending.CALL_ANSWER
-        speak("[excited] $name ka ${if (whatsApp) "WhatsApp " else ""}call aa raha hai. Uthaun?")
-        main.postDelayed({ if (pending == Pending.CALL_ANSWER) { pending = Pending.NONE; idleStatus() } }, 30_000)
+        ensureListening()
+        sayIncoming()
+        main.postDelayed({ if (pending == Pending.CALL_ANSWER) { pending = Pending.NONE; quietRing(false); idleStatus() } }, 40_000)
+    }
+
+    /** The call was answered or ended (by hand or by Ultron): stop announcing and give the ringtone its volume back. */
+    fun onCallEnded() {
+        if (!initialized) return
+        main.removeCallbacks(repeatCall)
+        quietRing(false)
+        if (pending == Pending.CALL_ANSWER) {
+            pending = Pending.NONE
+            if (speaker.speaking) speaker.stop()
+            stt?.resume()
+            restMode()
+            idleStatus()
+        }
     }
 
     private fun answerIncoming() {
         pending = Pending.NONE
+        main.removeCallbacks(repeatCall); quietRing(false)
         if (callerIsWhatsApp) {
             UltronAccessibilityService.instance?.tapLabelsSoon(listOf("Answer", "Accept", "उत्तर दें", "स्वीकार करें"))
             status("Call utha raha hoon"); return
@@ -736,6 +797,7 @@ object UltronCore {
 
     private fun rejectIncoming() {
         pending = Pending.NONE
+        main.removeCallbacks(repeatCall); quietRing(false)
         if (callerIsWhatsApp) {
             UltronAccessibilityService.instance?.tapLabelsSoon(listOf("Decline", "Reject", "अस्वीकार करें"))
             callerIsWhatsApp = false

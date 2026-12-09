@@ -89,9 +89,11 @@ class UltronService : Service() {
         holdWakeLock()
         UltronCore.init(this)
         UltronCore.setContinuous(true)
+        if (callWatcher == null) callWatcher = CallWatcher.register(this)
         return START_STICKY
     }
 
+    private var callWatcher: android.content.BroadcastReceiver? = null
     private val handler = android.os.Handler(android.os.Looper.getMainLooper())
     private val renew = Runnable { holdWakeLock() }
 
@@ -112,6 +114,8 @@ class UltronService : Service() {
 
     override fun onDestroy() {
         handler.removeCallbacks(renew)
+        callWatcher?.let { try { unregisterReceiver(it) } catch (_: Exception) {} }
+        callWatcher = null
         running = false
         UltronCore.setContinuous(false)
         wake?.takeIf { it.isHeld }?.release()

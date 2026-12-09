@@ -26,6 +26,24 @@ class UltronNotificationListener : NotificationListenerService() {
     }
 
     override fun onListenerConnected() { connected = true }
+
+    /** Caller's name: the call-style "person" (Android 12+), else the title unless it's just "Incoming call". */
+    private fun callerName(n: Notification, title: String): String {
+        if (android.os.Build.VERSION.SDK_INT >= 31) {
+            val p: android.app.Person? = if (android.os.Build.VERSION.SDK_INT >= 33)
+                n.extras.getParcelable(Notification.EXTRA_CALL_PERSON, android.app.Person::class.java)
+            else @Suppress("DEPRECATION") n.extras.getParcelable(Notification.EXTRA_CALL_PERSON)
+            p?.name?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
+        }
+        val generic = Regex("(?i)incoming|call|कॉल|आ रही|आ रहा")
+        return title.takeIf { it.isNotEmpty() && !generic.containsMatchIn(it) } ?: "Kisi"
+    }
+
+    override fun onNotificationRemoved(sbn: StatusBarNotification?) {
+        // A WhatsApp call stopped ringing (answered, declined or missed): stop announcing it.
+        if (sbn?.notification?.category == Notification.CATEGORY_CALL && sbn.packageName.startsWith("com.whatsapp"))
+            main.post { UltronCore.onCallEnded() }
+    }
     override fun onListenerDisconnected() { connected = false }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
@@ -36,19 +54,27 @@ class UltronNotificationListener : NotificationListenerService() {
         val title = ex.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
         val text = (ex.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: ex.getCharSequence(Notification.EXTRA_TEXT))
             ?.toString()?.trim().orEmpty()
+        // Calls: the dialer / WhatsApp post a CALL-category notification. A ringing (incoming) call has a full-screen
+        // intent or says "incoming"; an outgoing or ongoing call doesn't, and means the ringing is over.
+        if (n.category == Notification.CATEGORY_CALL) {
+            val busyText = Regex("(?i)ongoing|on call|calling|ringing|चालू|कॉल कर")
+            val incoming = (n.fullScreenIntent != null || text.contains("incoming", true) || text.contains("इनकमिंग")) &&
+                !busyText.containsMatchIn(text)
+            val isWa = sbn.packageName.startsWith("com.whatsapp")
+            if (incoming) {
+                val who = callerName(n, title)
+                main.post { UltronCore.onIncomingCall(who, isWa) }
+            } else if (isWa || !CallWatcher.canWatch(this)) {
+                // SIM calls are tracked by CallWatcher when allowed; its ring/answer/hang-up signal is exact.
+                main.post { UltronCore.onCallEnded() }
+            }
+            return
+        }
         if (title.isEmpty() && text.isEmpty()) return
         val app = try {
             packageManager.getApplicationLabel(packageManager.getApplicationInfo(sbn.packageName, 0)).toString()
         } catch (_: Exception) { sbn.packageName }
 
-        // Incoming call (dialer posts a CALL-category notification with the caller's name)
-        if (n.category == Notification.CATEGORY_CALL && (sbn.isOngoing || n.fullScreenIntent != null) &&
-            !text.contains("ongoing", true) && !text.contains("चालू", true)
-        ) {
-            val isWa = sbn.packageName.startsWith("com.whatsapp")
-            main.post { UltronCore.onIncomingCall(title.ifEmpty { "Koi" }, isWa) }
-            return
-        }
         if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
         if (sbn.isOngoing) return
 

@@ -135,7 +135,8 @@ class MainActivity : AppCompatActivity(), UltronCore.Ui {
     private fun askPermissions() {
         val perms = mutableListOf(
             Manifest.permission.RECORD_AUDIO, Manifest.permission.CALL_PHONE, Manifest.permission.READ_CONTACTS,
-            Manifest.permission.SEND_SMS, Manifest.permission.ANSWER_PHONE_CALLS, Manifest.permission.READ_CALL_LOG
+            Manifest.permission.SEND_SMS, Manifest.permission.ANSWER_PHONE_CALLS, Manifest.permission.READ_CALL_LOG,
+            Manifest.permission.READ_PHONE_STATE
         )
         if (Build.VERSION.SDK_INT >= 33) perms.add(Manifest.permission.POST_NOTIFICATIONS)
         val missing = perms.filter { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }
@@ -198,7 +199,7 @@ class MainActivity : AppCompatActivity(), UltronCore.Ui {
                     else startActivity(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS))
                 } else startActivity(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS))
             },
-            Triple("Baaki permissions (mic, call, contacts, SMS)", hasMic()) { askPermissions() },
+            Triple("Baaki permissions (mic, call, contacts, SMS, call announce)", hasMic() && CallWatcher.canWatch(this)) { askPermissions() },
         )
         val labels = items.map { (if (it.second) "✅  " else "⬜  ") + it.first }.toTypedArray()
         AlertDialog.Builder(this)

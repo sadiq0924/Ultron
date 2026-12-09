@@ -3,6 +3,15 @@
 Poori tarah voice se chalne wala assistant. Hindi / Hinglish / English samajhta hai, emotion ke saath bolta hai,
 aur phone par kaam karta hai.
 
+## v5.4 — call announcement theek
+- **Call aate hi naam bolta hai**: ab phone ki ghanti seedhe phone system se pakdi jaati hai (pehle sirf dialer ki notification
+  se, jo har brand — Samsung, Xiaomi, Oppo, Vivo — par alag hoti hai, isliye kai phones par announce hota hi nahi tha).
+  Contact mein naam ho to naam ("Rahul ka call aa raha hai. Uthaun?"), warna "Anjaan number 98765 43210".
+- Bolte waqt ringtone dheemi ho jaati hai taaki naam sunai de, phir wapas poori. Koi jawab na de to 7 second baad ek baar aur bolta hai.
+- "Haan / utha lo" → call uthata hai, "Nahi / kaat do" → kaat deta hai. Aap khud utha lo ya kaat do to Ultron turant chup.
+- WhatsApp call bhi announce hoti hai (Notification access chahiye); outgoing WhatsApp call ko ab galti se "call aa raha hai" nahi bolta.
+- Nayi permission: **Phone** (call ki ghanti aur number jaanne ke liye). App kholte hi maangega — Allow dabaiye.
+
 ## v5.3 — shor sun ke nahi bolta
 - **Bina "Ultron" bole kuch nahi**: pehle pankhe, hiss, music ya khatkhat ki awaaz par server galti se
   "Ultron, Instagram kholo" likh deta tha (Whisper ko diya example sentence hi likh deta tha), aur Ultron khud bol padta tha.
