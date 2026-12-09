@@ -3,6 +3,14 @@
 Poori tarah voice se chalne wala assistant. Hindi / Hinglish / English samajhta hai, emotion ke saath bolta hai,
 aur phone par kaam karta hai.
 
+## v5.5 — dil se baat
+- **Asli emotion wali awaaz**: baat-cheet ke jawab ab ElevenLabs ke expressive model (eleven_v3) se bolte hain — khushi mein
+  sach mein khush, dukh mein dheemi aur narm awaaz, aur zarurat ho to hasna [laughs], muskurana [chuckles], aah [sighs],
+  dheere bolna [whispers]. Ye tag padhe nahi jaate, awaaz mein sunai dete hain. (Thoda dheema: ~1.5–2 second.)
+- Chhote kaam wale jawab ("Instagram khol raha hoon") tez model (turbo) se, taaki turant bolein.
+- Dimaag ko sikhaya: pehle react kare jaise dost karta hai ("Arre wah!", "Uff…", "Arey yaar"), aur user ke mood ke hisaab se bole.
+- Expressive model kabhi fail ho to apne aap tez model se bolta hai; awaaz kabhi band nahi hoti.
+
 ## v5.4 — call announcement theek
 - **Call aate hi naam bolta hai**: ab phone ki ghanti seedhe phone system se pakdi jaati hai (pehle sirf dialer ki notification
   se, jo har brand — Samsung, Xiaomi, Oppo, Vivo — par alag hoti hai, isliye kai phones par announce hota hi nahi tha).

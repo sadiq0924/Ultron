@@ -28,12 +28,23 @@ enum class Emotion(val pitch: Float, val rate: Float, val emoji: String, val sta
             values().firstOrNull { it.name.equals(tag?.trim(), ignoreCase = true) } ?: CALM
 
         private val TAG = Regex("^\\s*\\[(\\w+)]\\s*")
+        private val SOUND = Regex("\\[(laughs|chuckles|sighs|whispers|gasps)]", RegexOption.IGNORE_CASE)
 
-        /** "[happy] Arre wah!" -> (HAPPY, "Arre wah!") */
+        /**
+         * "[happy] Arre wah! [laughs] Kamaal" -> (HAPPY, "Arre wah! [laughs] Kamaal"). Sound tags stay for the voice;
+         * any other bracket word is removed so it is never read out.
+         */
         fun split(reply: String): Pair<Emotion, String> {
-            val m = TAG.find(reply) ?: return CALM to reply.trim()
-            return from(m.groupValues[1]) to reply.substring(m.range.last + 1).replace(Regex("\\[\\w+]"), "").trim()
+            val m = TAG.find(reply)
+            val isEmotion = m != null && values().any { it.name.equals(m.groupValues[1], true) }
+            val emo = if (isEmotion) from(m!!.groupValues[1]) else CALM
+            val body = if (isEmotion) reply.substring(m!!.range.last + 1) else reply
+            val kept = Regex("\\[(\\w+)]").replace(body) { t -> if (SOUND.matches(t.value)) t.value.lowercase() else "" }
+            return emo to kept.replace(Regex("\\s+"), " ").trim()
         }
+
+        /** The words only, for the screen and the phone's own voice: "Arre wah! Kamaal". */
+        fun plain(text: String) = SOUND.replace(text, " ").replace(Regex("\\s+"), " ").trim()
     }
 }
 
@@ -100,14 +111,15 @@ class Speaker(private val ctx: Context, private val prefs: Prefs) : TextToSpeech
 
     // ---------------- Speaking ----------------
 
-    fun speak(text: String, emotion: Emotion, onDone: () -> Unit) {
+    /** [expressive]: a conversation reply, voiced by the expressive model (real laughs, sighs, tone); else the fast one. */
+    fun speak(text: String, emotion: Emotion, expressive: Boolean = false, onDone: () -> Unit) {
         stop()
         if (text.isBlank()) { main.post(onDone); return }
         speaking = true
         val gen = ++generation
         if (Backend.voiceUsable()) {
             Thread {
-                val file = try { backendVoice(text, emotion) } catch (e: Exception) { Backend.voiceFailed(); null }
+                val file = try { backendVoice(text, emotion, expressive) } catch (e: Exception) { Backend.voiceFailed(); null }
                 main.post {
                     if (gen != generation) return@post
                     if (file != null) playFile(file, gen, onDone) else speakAndroid(text, emotion, onDone)
@@ -124,24 +136,25 @@ class Speaker(private val ctx: Context, private val prefs: Prefs) : TextToSpeech
         val id = "u" + System.nanoTime()
         pendingDone[id] = onDone
         speaking = true
-        tts.speak(text, TextToSpeech.QUEUE_FLUSH, Bundle(), id)
+        tts.speak(Emotion.plain(text), TextToSpeech.QUEUE_FLUSH, Bundle(), id)
     }
 
     /**
      * Ultron's voice from the backend. Emotion changes the delivery. Short, common lines ("Haan Boss, boliye?",
      * "Ho gaya") are kept on the phone so they play instantly and don't use up the ElevenLabs limit again.
      */
-    private fun backendVoice(text: String, emotion: Emotion): File {
+    private fun backendVoice(text: String, emotion: Emotion, expressive: Boolean): File {
         val cacheable = text.length <= 80
         val dir = File(ctx.cacheDir, "voice").apply { mkdirs() }
         val key = java.security.MessageDigest.getInstance("SHA-1")
-            .digest("${Backend.url}|${emotion.name}|${text.trim().lowercase()}".toByteArray())
+            .digest("v2|${Backend.url}|${emotion.name}|$expressive|${text.trim().lowercase()}".toByteArray())
             .joinToString("") { "%02x".format(it) }
         val cached = File(dir, "$key.mp3")
         if (cacheable && cached.length() > 0) { cached.setLastModified(System.currentTimeMillis()); return cached }
 
         val body = JSONObject().put("text", text).put("stability", emotion.stability).put("style", emotion.style)
-        val con = Backend.post("/tts", body.toString(), readTimeoutMs = 20_000)
+            .put("emotion", emotion.name.lowercase()).put("expressive", expressive)
+        val con = Backend.post("/tts", body.toString(), readTimeoutMs = if (expressive) 25_000 else 20_000)
         try {
             if (con.responseCode != 200) throw RuntimeException("voice ${con.responseCode}")
             val out = if (cacheable) File(dir, "$key.tmp") else File(ctx.cacheDir, "say.mp3")

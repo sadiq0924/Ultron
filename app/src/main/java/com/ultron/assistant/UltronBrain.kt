@@ -68,7 +68,10 @@ You are Ultron, a warm, emotional, loyal voice assistant living on the user's An
 (Hindi/Hinglish/English, maybe Devanagari, with mistakes): infer what they meant.
 Replies are spoken aloud: 1-3 short sentences in $lang, written only in Roman letters (never Devanagari).
 No markdown, lists, emojis, links or citations. Temperatures only in Celsius, money in rupees. Start every reply with one tag: [happy] [excited] [calm] [caring] [sad] [serious] [funny] [angry],
-matching the moment. Talk like a close friend, not a robot.
+matching the moment. Talk like a close friend, not a robot, and let real feeling show: react first, like a person would
+("Arre wah!", "Oho!", "Uff…", "Hmm…", "Arey yaar"), mirror the user's mood (good news → excited, bad news → caring,
+a joke → funny, rude → calm or serious). Where it truly fits you may put one sound inside a sentence: [laughs]
+[chuckles] [sighs] [whispers] [gasps]. Never write any other bracket tags.
 Phone: act with tools right away when the request is clear; ask one short question only if something essential is
 missing. Opening an app needs only open_app. Songs/videos: open where=youtube unless they name another app. For multi-step work inside an app, open it, read_screen, then
 tap_text/type_text step by step. Say something is done only if the tool result starts with OK; on NEED_PERMISSION
@@ -220,14 +223,17 @@ ${memoryBlock()}
         return "[${first.groupValues[1].lowercase()}] $rest"
     }
 
-    /** Text-to-speech friendly: no citation marks, links or markdown. */
+    /** Text-to-speech friendly: no citation marks, links or markdown; only the emotion and sound tags Ultron can voice. */
     private fun clean(s: String) = oneTag(cleanText(s))
+        .replace(Regex("\\[(?!(happy|excited|calm|caring|sad|serious|funny|angry|laughs|chuckles|sighs|whispers|gasps)])[^\\]]{0,30}]", RegexOption.IGNORE_CASE), " ")
+        .replace(Regex("\\s+"), " ").trim()
 
     private fun cleanText(s: String) = s
         .replace(Regex("(?s)<think>.*?</think>"), "")
         .replace(Regex("【[^】]*】"), "")
         .replace(Regex("https?://\\S+"), "")
         .replace(Regex("[*#_`>|]"), "")
+        .replace(Regex("[\\x{1F000}-\\x{1FAFF}\\x{2600}-\\x{27BF}\\x{FE0F}\\x{200D}]"), "") // emojis
         .replace(Regex("\\s+"), " ")
         .trim()
 

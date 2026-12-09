@@ -206,15 +206,16 @@ object UltronCore {
     fun restartMic() { stt?.stop(); stt = null; ensureListening() }
 
     /** Speak a reply that starts with an [emotion] tag. The mic is paused meanwhile so Ultron doesn't hear itself. */
-    private fun speak(reply: String, after: (() -> Unit)? = null) {
+    /** [expressive]: a conversation reply from the brain, spoken with full emotion (slower, richer voice). */
+    private fun speak(reply: String, expressive: Boolean = false, after: (() -> Unit)? = null) {
         val (emo, text) = Emotion.split(reply)
         if (text.isBlank()) { after?.invoke(); return }
         ui?.onEmotion(emo)
-        log("Ultron", text)
+        log("Ultron", Emotion.plain(text))
         status("Bol raha hoon…")
         stt?.pause()
         setMode(UltronHudView.Mode.SPEAKING)
-        speaker.speak(text, emo) {
+        speaker.speak(text, emo, expressive) {
             if (!busy) restMode()
             after?.invoke()
             // No open "follow-up" window: the next command needs "Ultron" again.
@@ -310,7 +311,7 @@ object UltronCore {
             main.post {
                 busy = false
                 if (reply.isBlank()) { if (!speaker.speaking) { stt?.resume(); idleStatus(); restMode() } }
-                else speak(reply)
+                else speak(reply, expressive = true)
             }
         }
     }

@@ -102,28 +102,52 @@ async function chat(body, env) {
   return json({ error: "upstream", status: last ? last.status : 0, detail: last ? last.text.slice(0, 300) : "" }, 502);
 }
 
+// Sounds the expressive model can make; the fast model can't, so they are removed for it.
+const SOUND_TAGS = /\[(laughs|chuckles|sighs|whispers|gasps)\]/gi;
+// How each emotion is delivered by the expressive model (eleven_v3 audio tags).
+const EMOTION_TAG = {
+  happy: "[cheerfully]", excited: "[excited]", calm: "[calmly]", caring: "[warmly]",
+  sad: "[sadly]", serious: "[seriously]", funny: "[playfully]", angry: "[annoyed]",
+};
+
+async function speech(env, voice, model, text, settings) {
+  return fetch(`https://api.elevenlabs.io/v1/text-to-speech/${voice}?output_format=mp3_44100_128`, {
+    method: "POST",
+    headers: { "xi-api-key": env.ELEVENLABS_API_KEY, "content-type": "application/json", accept: "audio/mpeg" },
+    body: JSON.stringify({ text, model_id: model, voice_settings: settings }),
+  });
+}
+
 async function tts(body, env) {
   if (!env.ELEVENLABS_API_KEY) return json({ error: "voice_not_configured" }, 503);
   const text = String(body.text || "").slice(0, 1500);
   if (!text.trim()) return json({ error: "no_text" }, 400);
   const clamp = (v, d) => (typeof v === "number" && v >= 0 && v <= 1 ? v : d);
   const voice = env.ELEVENLABS_VOICE_ID || DEFAULT_VOICE;
-  const r = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${voice}?output_format=mp3_44100_128`, {
-    method: "POST",
-    headers: { "xi-api-key": env.ELEVENLABS_API_KEY, "content-type": "application/json", accept: "audio/mpeg" },
-    body: JSON.stringify({
-      text,
-      model_id: env.ELEVENLABS_MODEL || "eleven_flash_v2_5",
-      voice_settings: {
-        stability: clamp(body.stability, 0.45),
-        similarity_boost: 0.85,
-        style: clamp(body.style, 0.3),
-        use_speaker_boost: true,
-      },
-    }),
+  const emotion = String(body.emotion || "calm").toLowerCase();
+  const plain = text.replace(SOUND_TAGS, " ").replace(/\s+/g, " ").trim();
+
+  // Conversation replies: the expressive model really laughs, sighs and changes its tone with the emotion.
+  const expressiveModel = env.ELEVENLABS_EXPRESSIVE_MODEL || "eleven_v3";
+  if (body.expressive === true && expressiveModel !== "off") {
+    const tagged = `${EMOTION_TAG[emotion] || ""} ${text}`.trim();
+    // eleven_v3 accepts only 0 (creative), 0.5 (natural) or 1 (robust) stability.
+    const stability = emotion === "excited" || emotion === "funny" ? 0.0 : 0.5;
+    const r = await speech(env, voice, expressiveModel, tagged, { stability, similarity_boost: 0.85, use_speaker_boost: true });
+    if (r.ok) return new Response(r.body, { headers: { "content-type": "audio/mpeg", "x-voice-model": expressiveModel } });
+    // otherwise fall through to the fast model
+  }
+
+  // Short confirmations ("Instagram khol raha hoon"): the fast model, emotion through stability/style.
+  const fastModel = env.ELEVENLABS_MODEL || "eleven_turbo_v2_5";
+  const r = await speech(env, voice, fastModel, plain || text, {
+    stability: clamp(body.stability, 0.45),
+    similarity_boost: 0.85,
+    style: clamp(body.style, 0.3),
+    use_speaker_boost: true,
   });
   if (!r.ok) return json({ error: "voice_failed", status: r.status, detail: (await r.text()).slice(0, 200) }, 502);
-  return new Response(r.body, { headers: { "content-type": "audio/mpeg" } });
+  return new Response(r.body, { headers: { "content-type": "audio/mpeg", "x-voice-model": fastModel } });
 }
 
 // No prompt on purpose: with a prompt like "Ultron, Instagram kholo", Whisper writes that very sentence when it

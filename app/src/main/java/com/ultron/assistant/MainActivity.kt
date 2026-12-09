@@ -367,7 +367,7 @@ class MainActivity : AppCompatActivity(), UltronCore.Ui {
         // Voice: one fixed voice for everyone, only a test button
         val test = Button(this).apply {
             text = "▶ Ultron ki awaaz suno"
-            setOnClickListener { UltronCore.speaker.speak("Main Ultron hoon. Hukum kijiye, aaj kya karna hai?", Emotion.CALM) {} }
+            setOnClickListener { UltronCore.speaker.speak("Arre, main Ultron hoon! [chuckles] Hukum kijiye, aaj kya kamaal karna hai?", Emotion.HAPPY, expressive = true) {} }
         }
 
         // Listening
