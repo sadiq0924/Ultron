@@ -83,6 +83,11 @@ class Prefs(ctx: Context) {
         get() = sp.getBoolean("profile_asked", false)
         set(v) = sp.edit().putBoolean("profile_asked", v).apply()
 
+    /** Phone's own noise cancellation on the mic (call-style), plus cutting fan/traffic rumble. */
+    var noiseCancel: Boolean
+        get() = sp.getBoolean("noise_cancel", true)
+        set(v) = sp.edit().putBoolean("noise_cancel", v).apply()
+
     /** Keep listening in the background, even after the app is closed (foreground service). */
     var alwaysOn: Boolean
         get() = sp.getBoolean("always_on", true)

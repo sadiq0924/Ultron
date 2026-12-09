@@ -390,7 +390,10 @@ class MainActivity : AppCompatActivity(), UltronCore.Ui {
         val announce = CheckBox(this).apply { text = "Aane wali call / message bol ke batao"; isChecked = p.announce }
 
         box.addView(label("AWAAZ — sabke liye ek hi: Ultron ki apni awaaz")); box.addView(test)
-        box.addView(label("SUNNA")); box.addView(engine)
+        val noise = CheckBox(this).apply {
+            text = "Noise cancellation — peeche ka shor kam, sirf saaf awaaz (recommended)"; isChecked = p.noiseCancel
+        }
+        box.addView(label("SUNNA")); box.addView(engine); box.addView(noise)
         box.addView(label("Google ki bhasha (en-IN = Hinglish, hi-IN = Hindi)")); box.addView(glang)
         box.addView(label("Wake word: \"Ultron\" — har command mein Ultron bolna zaroori hai. Bina Ultron bole wo jawab nahi dega."))
         box.addView(label("MESSAGES")); box.addView(group); box.addView(confirm); box.addView(announce)
@@ -406,7 +409,10 @@ class MainActivity : AppCompatActivity(), UltronCore.Ui {
                 p.defaultMsgApp = if (group.checkedRadioButtonId == rSms.id) "sms" else "whatsapp"
                 p.confirmBeforeSend = confirm.isChecked
                 p.announce = announce.isChecked
+                val noiseChanged = p.noiseCancel != noise.isChecked
+                p.noiseCancel = noise.isChecked
                 UltronCore.applySettings()
+                if (noiseChanged) UltronCore.restartMic()
                 Toast.makeText(this, "Saved", Toast.LENGTH_SHORT).show()
             }
             .setNegativeButton("Cancel", null)

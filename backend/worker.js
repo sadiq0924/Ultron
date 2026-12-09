@@ -165,48 +165,55 @@ async function tts(body, env) {
   return new Response(r.body, { headers: { "content-type": "audio/mpeg", "x-voice-model": fastModel } });
 }
 
-// No prompt on purpose: with a prompt like "Ultron, Instagram kholo", Whisper writes that very sentence when it
-// hears only a fan, hiss or music, and Ultron would wake up and act on its own.
-// Things Whisper writes for noise, breathing or silence.
-const HALLUCINATIONS = /^(thank you|thanks for watching|subscribe|subtitles by|you|bye|so|oh|uh|um|hmm+|ah|i'm sorry|\.+|धन्यवाद|शुक्रिया)[.!?]*$/i;
-// "Ultron" written in Devanagari (उल्ट्रॉन, अल्ट्रोन, उल्त्रोन …) -> "Ultron", so the app always finds its name.
+// Words Whisper should expect; also makes it write Hinglish in Roman letters and hear "Ultron" well.
+const STT_PROMPT = "Ultron, aaj mausam kaisa hai? Ultron, mummy ko call karo. YouTube pe gaana chalao, WhatsApp kholo, torch on kar do.";
+// Things Whisper sometimes "hears" in silence or noise.
+const HALLUCINATIONS = /^(thank you|thanks for watching|subscribe|subtitles by|you|bye|\.|धन्यवाद|शुक्रिया)[.!]*$/i;
+// "Ultron" written in Devanagari or Urdu letters -> "Ultron", so the app always finds its name.
 const ULTRON_DEVANAGARI = /[उअऑ]?[पब]?[ुू]?ल्?[टतठ]्?र(?:ाउ|ाऊ|ॉ|ो|ौ|ा|ॅ)?न/g;
-// …and in Urdu letters (Whisper sometimes writes Hindi speech in Urdu script): الٹرون, الٹران, الترون
 const ULTRON_URDU = /ال[ٹت]ر[وا]?ن/g;
-const ARABIC_SCRIPT = /[\u0600-\u06FF]/;
-
 const WAKE = /\b(ultron|altron|ultran|altran|ultrone|alton)\b/i;
 
-async function commandPass(env, audio) {
-  try {
-    const r = await whisper(env, audio, env.STT_COMMAND_MODEL || "whisper-large-v3", "hi");
-    if (!r.ok) return null;
-    const d = await r.json();
-    let t = (d.text || "").replace(ULTRON_DEVANAGARI, "Ultron").replace(/\s+/g, " ").trim();
-    if (!t || HALLUCINATIONS.test(t)) return null;
-    if (WAKE.test(t)) return t;
-    // The name came out garbled ("अल्टर ऑन", "Oldron", "अल्ट्रा"): put it back.
-    const words = t.split(" ");
-    if (/^(अल|उल|ऑल|ओल|पुल|old|alt|ult|ol)/i.test(words[0])) words.shift();
-    const rest = words.join(" ").replace(/^[,.!?।\s]+/, "");
-    return rest ? `Ultron, ${rest}` : null;
-  } catch (_) {
-    return null;
-  }
+const norm = (t) => t.toLowerCase().replace(/[^a-z0-9\u0900-\u097f ]/g, " ").replace(/\s+/g, " ").trim();
+const PROMPT_NORM = norm(STT_PROMPT);
+const PROMPT_WORDS = new Set(PROMPT_NORM.split(" "));
+
+/**
+ * With only a fan, hiss or music, Whisper sometimes writes (part of) the prompt, e.g. "Ultron, Instagram kholo".
+ * Text made only of prompt words is checked once more without the prompt: if "Ultron" isn't there then, it was
+ * made up from the prompt.
+ */
+function looksLikePrompt(text) {
+  const n = norm(text);
+  if (!n || !WAKE.test(n)) return false;
+  // mostly prompt words, or the start of one ("Ultron, Wha.")
+  const words = n.split(" ");
+  const fromPrompt = words.filter((w) => PROMPT_WORDS.has(w) || [...PROMPT_WORDS].some((p) => w.length >= 2 && p.startsWith(w)));
+  return PROMPT_NORM.includes(n) || fromPrompt.length >= Math.max(2, Math.ceil(words.length * 0.6));
 }
 
-async function whisper(env, audio, model, language) {
+async function whisper(env, audio, model, prompt) {
   const form = new FormData();
   form.append("file", new Blob([audio], { type: "audio/wav" }), "speech.wav");
   form.append("model", model);
+  if (prompt) form.append("prompt", prompt);
   form.append("temperature", "0");
   form.append("response_format", "verbose_json");
-  if (language) form.append("language", language);
   return fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
     method: "POST",
     headers: { authorization: `Bearer ${env.GROQ_API_KEY}` },
     body: form,
   });
+}
+
+function textOf(d) {
+  const segs = Array.isArray(d.segments) ? d.segments : null;
+  // Drop pieces that are probably not speech at all.
+  let text = segs
+    ? segs.filter((s) => !(s.no_speech_prob > 0.6 && s.avg_logprob < -0.7)).map((s) => s.text).join(" ")
+    : d.text || "";
+  text = text.replace(ULTRON_DEVANAGARI, "Ultron").replace(ULTRON_URDU, "Ultron").replace(/\s+/g, " ").trim();
+  return HALLUCINATIONS.test(text) || text === STT_PROMPT ? "" : text;
 }
 
 async function stt(request, env) {
@@ -217,28 +224,19 @@ async function stt(request, env) {
   const models = (env.STT_MODELS || "whisper-large-v3-turbo,whisper-large-v3").split(",").map((m) => m.trim()).filter(Boolean);
   let last = null;
   for (const model of models) {
-    let r = await whisper(env, audio, model, null);
+    const r = await whisper(env, audio, model, STT_PROMPT);
     if (r.ok) {
-      let d = await r.json();
-      // Hindi speech written in Urdu letters can't be read by the app: ask again for Hindi (Devanagari).
-      if (ARABIC_SCRIPT.test(d.text || "")) {
-        const again = await whisper(env, audio, model, "hi");
-        if (again.ok) d = await again.json();
-      }
-      const segs = Array.isArray(d.segments) ? d.segments : null;
-      // Drop only pieces that are clearly not speech; ordinary Hinglish often has low-ish confidence.
-      let text = segs
-        ? segs.filter((s) => !((s.no_speech_prob > 0.6 && s.avg_logprob < -0.7) || s.avg_logprob < -1.6 || s.compression_ratio > 2.6))
-            .map((s) => s.text).join(" ")
-        : d.text || "";
-      text = text.replace(ULTRON_DEVANAGARI, "Ultron").replace(ULTRON_URDU, "Ultron").replace(/\s+/g, " ").trim();
-      if (HALLUCINATIONS.test(text)) text = "";
-      // "Ultron" was said together with a command: listen to the command again with the bigger model in Hindi,
-      // which gets Hinglish verbs right ("kholo", "call karo", "kar do") far more often. Only done after the name
-      // was heard, so noise can't make it up.
-      if (WAKE.test(text) && text.split(" ").length > 1) {
-        const better = await commandPass(env, audio);
-        if (better) return json({ text: better, model, pass: 2 });
+      const text = textOf(await r.json());
+      if (looksLikePrompt(text)) {
+        const check = await whisper(env, audio, model, null);
+        if (check.ok) {
+          const plain = textOf(await check.json());
+          // "Ultron" really said: keep the clearer prompted text, unless it added words that weren't spoken
+          // (only "Ultron" said, but "Ultron, WhatsApp kholo" written).
+          const count = (t) => norm(t).split(" ").filter(Boolean).length;
+          const keepPrompted = WAKE.test(plain) && count(text) <= count(plain) + 1;
+          return json({ text: keepPrompted ? text : plain, model, checked: true });
+        }
       }
       return json({ text, model });
     }

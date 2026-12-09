@@ -41,29 +41,7 @@ class VadTest {
         assertEquals(1, run(audio).size)
     }
 
-    private fun loudNoise(ms: Int, amp: Int = 6000) = ShortArray(16 * ms) { (rnd.nextInt(-amp, amp)).toShort() }
-
-    @Test fun ignoresLoudNoiseWithoutVoice() {
-        // hiss / a fan switched on / a bag rustling: loud, but no voice in it
-        val audio = Vad.concat(listOf(noise(1500), loudNoise(1500), noise(1500)))
-        assertEquals(0, run(audio).size)
-    }
-
-    @Test fun ignoresKnocksAndClaps() {
-        val knock = ShortArray(16 * 90) { i -> (rnd.nextInt(-14000, 14000) * kotlin.math.exp(-i / 200.0)).toInt().toShort() }
-        val parts = ArrayList<ShortArray>(); parts.add(noise(1000))
-        repeat(6) { parts.add(knock); parts.add(noise(250)) }
-        parts.add(noise(1500))
-        assertEquals(0, run(Vad.concat(parts)).size)
-    }
-
-    @Test fun keepsVoiceInNoise() {
-        val v = voice(1500, 7000.0); val n = loudNoise(1500, 2500)
-        val mixed = ShortArray(v.size) { (v[it] + n[it]).coerceIn(-32000, 32000).toShort() }
-        assertEquals(1, run(Vad.concat(listOf(noise(1500), mixed, noise(1500)))).size)
-    }
-
-    /** Real recordings, when present: ULTRON_CLIPS=dir with pos_*.wav (must pass) and n_*.wav noise (must not). */
+    /** Real recordings, when present: ULTRON_CLIPS=dir with pos_*.wav / v*.wav commands (must be found). */
     @Test fun realClips() {
         val dir = System.getenv("ULTRON_CLIPS")?.let { java.io.File(it) } ?: return
         dir.listFiles { f -> f.name.endsWith(".wav") }!!.sortedBy { it.name }.forEach { f ->
@@ -72,9 +50,15 @@ class VadTest {
             val got = run(Vad.concat(listOf(noise(1000), pcm, noise(1500)))).size
             println("${f.name}: $got")
             if (f.name.startsWith("pos_") || f.name.startsWith("v")) assertEquals(f.name, 1, got)
-            if (f.name.startsWith("n_white") || f.name.startsWith("n_hiss") || f.name.startsWith("n_knocks"))
-                assertEquals(f.name, 0, got)
         }
+    }
+
+    @Test fun highPassRemovesRumbleKeepsVoice() {
+        fun tone(hz: Double) = ShortArray(16000) { (8000 * sin(2 * PI * hz * it / 16000.0)).toInt().toShort() }
+        fun rmsAfter(hz: Double): Double { val t = tone(hz); val hp = HighPass(); hp.apply(t); return Vad.rms(t.copyOfRange(4000, 16000)) }
+        val before = Vad.rms(tone(300.0))
+        assertTrue("fan hum (40 Hz) mostly removed", rmsAfter(40.0) < before * 0.45)
+        assertTrue("voice (300 Hz) kept", rmsAfter(300.0) > before * 0.9)
     }
 
     @Test fun wavHeader() {

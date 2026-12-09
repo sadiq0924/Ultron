@@ -20,8 +20,8 @@ android {
         applicationId = "com.ultron.assistant"
         minSdk = 26
         targetSdk = 35
-        versionCode = 12
-        versionName = "5.7"
+        versionCode = 13
+        versionName = "5.8"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
         // No API keys in the app: everything runs on the backend (see backend/).
         buildConfigField("String", "ULTRON_BACKEND_URL", "\"${secret("ULTRON_BACKEND_URL")}\"")

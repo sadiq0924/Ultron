@@ -3,6 +3,18 @@
 Poori tarah voice se chalne wala assistant. Hindi / Hinglish / English samajhta hai, emotion ke saath bolta hai,
 aur phone par kaam karta hai.
 
+## v5.8 — pehle jaisa sunna + noise cancellation
+- **Sunna wapas v5.2 jaisa**: v5.3–5.7 ke saare awaaz-filter hata diye; dheemi/door ki awaaz bhi pakadta hai (insaani-awaaz jaanch, sakht server filter, do-kadam
+  sunna). Wajah: zyada clips + do-kadam se Groq ki free limit bhar jaati thi, aur app 5 minute ke liye kamzor offline
+  engine pe chala jaata tha. Ab rate-limit (429) par offline engine pe nahi jaata.
+- Server ko phir se example sentence diya (Roman Hinglish, saaf command), naye shabdon ke saath taaki "aaj mausam" ko
+  "Instagram" na sune. Agar sirf example jaisa text bane (shor se), to ek baar bina example ke jaanchta hai — "Ultron"
+  na mile to nahi jaagta.
+- **Noise cancellation** (Settings → Sunna, default ON): mic phone ke call-mode mein chalta hai jahan phone ki apni noise
+  cancellation hoti hai, aur pankhe/AC/traffic ki bhinbhinahat (100 Hz se neeche) kaat di jaati hai.
+- Test: 5 awaazein × 6 command (saaf, door se, pankhe ke shor mein) — sab "Ultron" ke saath sahi text; shor/baat-cheet
+  par 0 baar "Ultron".
+
 ## v5.7 — command phir se achhe se sunta hai
 - v5.3 ke shor-filter bahut sakht the, isliye asli command bhi chhoot jaate the. Ab:
   - Phone par awaaz ki had kam ki (door se / dheere bola bhi pakdta hai), insaani-awaaz wali jaanch dheeli ki

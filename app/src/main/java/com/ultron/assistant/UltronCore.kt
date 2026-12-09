@@ -148,7 +148,7 @@ object UltronCore {
         if (wantMic()) {
             val s = stt ?: when (kind) {
                 "google" -> GoogleStt(app) { prefs.speechLang }
-                "cloud" -> CloudStt().also { c -> c.onTrouble = { onCloudTrouble() } }
+                "cloud" -> CloudStt(prefs.noiseCancel).also { c -> c.onTrouble = { onCloudTrouble() } }
                 else -> VoskStt(app)
             }.also { stt = it; sttKind = kind }
             if (!s.running) s.start(sttCallback)
